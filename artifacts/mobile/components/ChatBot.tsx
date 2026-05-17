@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { useAuth } from "@clerk/expo";
+import { useAuth } from "@/contexts/AuthContext";
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import {
   ActivityIndicator,
@@ -100,7 +100,9 @@ const SUGGESTIONS = [
 export default function ChatBot() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { isSignedIn, getToken } = useAuth();
+  const { user, token } = useAuth();
+  const isSignedIn = !!user;
+  const getToken = async () => token;
 
   const [open, setOpen] = useState(false);
   const [convId, setConvId] = useState<number | null>(null);

@@ -9,3 +9,5 @@ export * from "./sos_events";
 export * from "./conversations";
 export * from "./messages";
 export * from "./report_timeline";
+export * from "./sessions";
+export * from "./audit_logs";

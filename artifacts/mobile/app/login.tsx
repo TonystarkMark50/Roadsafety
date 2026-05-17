@@ -1,9 +1,7 @@
-import * as WebBrowser from "expo-web-browser";
-import * as AuthSession from "expo-auth-session";
-import { useSSO, useSignIn, useClerk } from "@clerk/expo";
+import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,28 +14,17 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
-
+import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
-WebBrowser.maybeCompleteAuthSession();
-
-function useWarmUpBrowser() {
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    void WebBrowser.warmUpAsync();
-    return () => { void WebBrowser.coolDownAsync(); };
-  }, []);
-}
+const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
+  ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
+  : "http://localhost";
 
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  useWarmUpBrowser();
-
-  const { startSSOFlow } = useSSO();
-  const { signIn, fetchStatus } = useSignIn();
-  const { setActive } = useClerk();
+  const { login } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,63 +32,55 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleEmailSignIn = useCallback(async () => {
+  async function handleEmailSignIn() {
     if (!email.trim() || !password.trim()) {
       setError("Please enter your email and password.");
       return;
     }
-    if (!signIn) return;
     setError("");
     setLoading(true);
     try {
-      const result = await signIn.create({
-        identifier: email.trim(),
-        password,
+      const res = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
       });
-      const status = (result as any).status;
-      const sessionId = (result as any).createdSessionId;
-      if (status === "complete" && sessionId) {
-        await setActive({ session: sessionId });
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.replace("/(tabs)");
-      } else {
-        setError("Additional verification required. Please try again.");
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Sign in failed. Please try again.");
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
       }
-    } catch (e: unknown) {
-      const clerkErr = e as { errors?: { message?: string }[] };
-      const msg =
-        clerkErr?.errors?.[0]?.message ??
-        (e instanceof Error ? e.message : "Sign-in failed. Please try again.");
-      setError(msg);
+      await login(data.user, data.token);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)");
+    } catch {
+      setError("Network error. Please check your connection.");
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setLoading(false);
     }
-  }, [email, password, signIn, setActive]);
+  }
 
-  const handleGoogleLogin = useCallback(async () => {
+  async function handleGuestLogin() {
     setError("");
     setLoading(true);
     try {
-      const { createdSessionId, setActive: ssoSetActive } = await startSSOFlow({
-        strategy: "oauth_google",
-        redirectUrl: AuthSession.makeRedirectUri(),
-      });
-      if (createdSessionId && ssoSetActive) {
-        await ssoSetActive({ session: createdSessionId });
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.replace("/(tabs)");
+      const res = await fetch(`${BASE_URL}/api/auth/guest`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Guest login failed.");
+        return;
       }
+      await login(data.user, data.token);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)");
     } catch {
-      setError("Google sign-in failed. Please try again.");
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setError("Network error. Please check your connection.");
     } finally {
       setLoading(false);
     }
-  }, [startSSOFlow]);
-
-  const busy = loading || fetchStatus === "fetching";
+  }
 
   return (
     <KeyboardAvoidingView
@@ -141,24 +120,6 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
-          <TouchableOpacity
-            style={[styles.googleBtn, { backgroundColor: colors.card, borderColor: colors.border }, busy && styles.btnDisabled]}
-            onPress={handleGoogleLogin}
-            disabled={busy}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.googleIcon}>G</Text>
-            <Text style={[styles.googleBtnText, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-              Continue with Google
-            </Text>
-          </TouchableOpacity>
-
-          <View style={styles.dividerRow}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>or sign in with email</Text>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-          </View>
-
           <View style={styles.fields}>
             <View style={[styles.inputWrap, { backgroundColor: colors.muted, borderColor: colors.border }]}>
               <Feather name="mail" size={16} color={colors.mutedForeground} />
@@ -171,7 +132,7 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
-                editable={!busy}
+                editable={!loading}
               />
             </View>
 
@@ -184,7 +145,7 @@ export default function LoginScreen() {
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
-                editable={!busy}
+                editable={!loading}
               />
               <TouchableOpacity onPress={() => setShowPassword((v) => !v)}>
                 <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
@@ -193,18 +154,36 @@ export default function LoginScreen() {
           </View>
 
           <TouchableOpacity
-            style={[styles.btn, { backgroundColor: colors.primary }, busy && styles.btnDisabled]}
+            style={[styles.btn, { backgroundColor: colors.primary }, loading && styles.btnDisabled]}
             onPress={handleEmailSignIn}
-            disabled={busy}
+            disabled={loading}
             activeOpacity={0.8}
           >
-            {busy ? (
+            {loading ? (
               <ActivityIndicator color={colors.primaryForeground} size="small" />
             ) : (
               <Text style={[styles.btnText, { color: colors.primaryForeground, fontFamily: "Inter_600SemiBold" }]}>
                 Sign In
               </Text>
             )}
+          </TouchableOpacity>
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>or</Text>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          </View>
+
+          <TouchableOpacity
+            style={[styles.guestBtn, { borderColor: colors.border }, loading && styles.btnDisabled]}
+            onPress={handleGuestLogin}
+            disabled={loading}
+            activeOpacity={0.8}
+          >
+            <Feather name="user" size={16} color={colors.mutedForeground} />
+            <Text style={[styles.guestBtnText, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
+              Continue as Guest
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.row}>
@@ -232,67 +211,33 @@ const styles = StyleSheet.create({
   container: { padding: 20, gap: 24 },
   header: { alignItems: "center", gap: 10 },
   logoCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
+    width: 88, height: 88, borderRadius: 44,
+    borderWidth: 2, alignItems: "center", justifyContent: "center",
   },
   logoEmoji: { fontSize: 40 },
   title: { fontSize: 32 },
   subtitle: { fontSize: 16, textAlign: "center", lineHeight: 22 },
-  card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 20,
-    gap: 14,
-  },
+  card: { borderRadius: 16, borderWidth: 1, padding: 20, gap: 14 },
   heading: { fontSize: 22 },
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 10,
-    borderRadius: 8,
-  },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 8 },
   errorText: { fontSize: 13, flex: 1 },
   fields: { gap: 10 },
   inputWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
+    flexDirection: "row", alignItems: "center", gap: 10,
+    paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, borderWidth: 1,
   },
   input: { flex: 1, fontSize: 15 },
-  btn: {
-    paddingVertical: 14,
-    borderRadius: 10,
-    alignItems: "center",
-  },
+  btn: { paddingVertical: 14, borderRadius: 10, alignItems: "center" },
   btnDisabled: { opacity: 0.6 },
   btnText: { fontSize: 15 },
-  dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
+  dividerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dividerLine: { flex: 1, height: 1 },
   dividerText: { fontSize: 11 },
-  googleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 13,
-    gap: 10,
+  guestBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 8, borderWidth: 1, borderRadius: 10, paddingVertical: 13,
   },
-  googleIcon: { fontSize: 18, fontWeight: "700", color: "#4285F4" },
-  googleBtnText: { fontSize: 15 },
+  guestBtnText: { fontSize: 14 },
   row: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
   rowText: { fontSize: 13 },
   link: { fontSize: 13 },

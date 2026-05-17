@@ -1,6 +1,12 @@
-import { useAuth as useClerkAuth, useUser, useClerk } from "@clerk/expo";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
+import * as SecureStore from "expo-secure-store";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+
+const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
+  ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
+  : "http://localhost";
+
+const TOKEN_KEY = "roadsosai_token";
 
 export interface AuthUser {
   id: number;
@@ -9,7 +15,9 @@ export interface AuthUser {
   phone: string | null;
   role: "citizen" | "admin" | "authority" | "emergency";
   isVerified?: boolean;
+  isApproved?: boolean;
   reportsCount?: number;
+  civicScore?: number;
   createdAt: string;
 }
 
@@ -30,66 +38,61 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { isSignedIn, isLoaded, getToken } = useClerkAuth();
-  const { user: clerkUser } = useUser();
-  const { signOut } = useClerk();
-  const [localUser, setLocalUser] = useState<AuthUser | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [synced, setSynced] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    setAuthTokenGetter(() => getToken());
-  }, [getToken]);
+    (async () => {
+      try {
+        const stored = await SecureStore.getItemAsync(TOKEN_KEY);
+        if (!stored) return;
 
-  useEffect(() => {
-    if (!isLoaded || !isSignedIn || !clerkUser || synced || syncing) return;
+        setToken(stored);
+        setAuthTokenGetter(async () => stored);
 
-    setSyncing(true);
-    const email = clerkUser.primaryEmailAddress?.emailAddress ?? "";
-    const name = clerkUser.fullName || email.split("@")[0];
+        const res = await fetch(`${BASE_URL}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${stored}` },
+        });
+        if (res.ok) {
+          const u: AuthUser = await res.json();
+          setUser(u);
+        } else {
+          await SecureStore.deleteItemAsync(TOKEN_KEY);
+          setToken(null);
+          setAuthTokenGetter(async () => null);
+        }
+      } catch {
+        setToken(null);
+      } finally {
+        setIsLoading(false);
+      }
+    })();
+  }, []);
 
-    getToken()
-      .then((token) =>
-        fetch(`https://${process.env.EXPO_PUBLIC_DOMAIN}/api/auth/sync`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ name, email }),
-        }),
-      )
-      .then((r) => {
-        if (!r.ok) throw new Error("sync failed");
-        return r.json();
-      })
-      .then((user: AuthUser) => {
-        setLocalUser(user);
-        setSynced(true);
-      })
-      .catch(() => {})
-      .finally(() => setSyncing(false));
-  }, [isSignedIn, isLoaded, clerkUser, synced, syncing, getToken]);
-
-  useEffect(() => {
-    if (isLoaded && !isSignedIn) {
-      setLocalUser(null);
-      setSynced(false);
-    }
-  }, [isSignedIn, isLoaded]);
+  const login = useCallback(async (newUser: AuthUser, newToken: string) => {
+    await SecureStore.setItemAsync(TOKEN_KEY, newToken);
+    setToken(newToken);
+    setUser(newUser);
+    setAuthTokenGetter(async () => newToken);
+  }, []);
 
   const logout = useCallback(async () => {
-    setLocalUser(null);
-    setSynced(false);
-    await signOut();
-  }, [signOut]);
-
-  const login = useCallback(async (_user: AuthUser, _token: string) => {}, []);
-
-  const isLoading = !isLoaded || (!!isSignedIn && !synced && !localUser);
+    const stored = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
+    setToken(null);
+    setUser(null);
+    setAuthTokenGetter(async () => null);
+    if (stored) {
+      fetch(`${BASE_URL}/api/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${stored}` },
+      }).catch(() => {});
+    }
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user: localUser, token: null, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

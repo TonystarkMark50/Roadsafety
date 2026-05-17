@@ -1,9 +1,8 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { db } from "@workspace/db";
 import { conversations, messages } from "@workspace/db";
-import { openai } from "@workspace/integrations-openai-ai-server";
 import { eq, asc } from "drizzle-orm";
-import { getAuth } from "@clerk/express";
+import { authMiddleware } from "../lib/auth";
 
 const router = Router();
 
@@ -21,47 +20,46 @@ Be concise, helpful, and empathetic. When someone describes a road problem, guid
 
 Keep responses short and actionable (2-4 sentences max unless more detail is truly needed). Use simple language.`;
 
-router.get("/openai/conversations", async (req, res) => {
-  const auth = getAuth(req);
-  if (!auth.userId) return res.status(401).json({ error: "Unauthorized" });
+function getUser(req: Request) {
+  return (req as any).user as { id: number } | undefined;
+}
+
+router.get("/openai/conversations", authMiddleware as any, async (req: Request, res: Response) => {
+  const user = getUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const rows = await db
     .select()
     .from(conversations)
-    .where(eq(conversations.userId, auth.userId))
+    .where(eq(conversations.userId, user.id))
     .orderBy(asc(conversations.createdAt));
 
   res.json(rows);
 });
 
-router.post("/openai/conversations", async (req, res) => {
-  const auth = getAuth(req);
-  if (!auth.userId) return res.status(401).json({ error: "Unauthorized" });
+router.post("/openai/conversations", authMiddleware as any, async (req: Request, res: Response) => {
+  const user = getUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const { title } = req.body as { title: string };
-  if (!title) return res.status(400).json({ error: "title is required" });
+  if (!title) { res.status(400).json({ error: "title is required" }); return; }
 
   const [row] = await db
     .insert(conversations)
-    .values({ title, userId: auth.userId })
+    .values({ title, userId: user.id })
     .returning();
 
   res.status(201).json(row);
 });
 
-router.get("/openai/conversations/:id", async (req, res) => {
-  const auth = getAuth(req);
-  if (!auth.userId) return res.status(401).json({ error: "Unauthorized" });
+router.get("/openai/conversations/:id", authMiddleware as any, async (req: Request, res: Response) => {
+  const user = getUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const id = Number(req.params.id);
-  const [conv] = await db
-    .select()
-    .from(conversations)
-    .where(eq(conversations.id, id));
+  const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
 
-  if (!conv || conv.userId !== auth.userId) {
-    return res.status(404).json({ error: "Not found" });
-  }
+  if (!conv || conv.userId !== user.id) { res.status(404).json({ error: "Not found" }); return; }
 
   const msgs = await db
     .select()
@@ -72,37 +70,27 @@ router.get("/openai/conversations/:id", async (req, res) => {
   res.json({ ...conv, messages: msgs });
 });
 
-router.delete("/openai/conversations/:id", async (req, res) => {
-  const auth = getAuth(req);
-  if (!auth.userId) return res.status(401).json({ error: "Unauthorized" });
+router.delete("/openai/conversations/:id", authMiddleware as any, async (req: Request, res: Response) => {
+  const user = getUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const id = Number(req.params.id);
-  const [conv] = await db
-    .select()
-    .from(conversations)
-    .where(eq(conversations.id, id));
+  const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
 
-  if (!conv || conv.userId !== auth.userId) {
-    return res.status(404).json({ error: "Not found" });
-  }
+  if (!conv || conv.userId !== user.id) { res.status(404).json({ error: "Not found" }); return; }
 
   await db.delete(conversations).where(eq(conversations.id, id));
   res.status(204).end();
 });
 
-router.get("/openai/conversations/:id/messages", async (req, res) => {
-  const auth = getAuth(req);
-  if (!auth.userId) return res.status(401).json({ error: "Unauthorized" });
+router.get("/openai/conversations/:id/messages", authMiddleware as any, async (req: Request, res: Response) => {
+  const user = getUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const id = Number(req.params.id);
-  const [conv] = await db
-    .select()
-    .from(conversations)
-    .where(eq(conversations.id, id));
+  const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
 
-  if (!conv || conv.userId !== auth.userId) {
-    return res.status(404).json({ error: "Not found" });
-  }
+  if (!conv || conv.userId !== user.id) { res.status(404).json({ error: "Not found" }); return; }
 
   const msgs = await db
     .select()
@@ -113,28 +101,19 @@ router.get("/openai/conversations/:id/messages", async (req, res) => {
   res.json(msgs);
 });
 
-router.post("/openai/conversations/:id/messages", async (req, res) => {
-  const auth = getAuth(req);
-  if (!auth.userId) return res.status(401).json({ error: "Unauthorized" });
+router.post("/openai/conversations/:id/messages", authMiddleware as any, async (req: Request, res: Response) => {
+  const user = getUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const id = Number(req.params.id);
-  const [conv] = await db
-    .select()
-    .from(conversations)
-    .where(eq(conversations.id, id));
+  const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
 
-  if (!conv || conv.userId !== auth.userId) {
-    return res.status(404).json({ error: "Not found" });
-  }
+  if (!conv || conv.userId !== user.id) { res.status(404).json({ error: "Not found" }); return; }
 
   const { content } = req.body as { content: string };
-  if (!content) return res.status(400).json({ error: "content is required" });
+  if (!content) { res.status(400).json({ error: "content is required" }); return; }
 
-  await db.insert(messages).values({
-    conversationId: id,
-    role: "user",
-    content,
-  });
+  await db.insert(messages).values({ conversationId: id, role: "user", content });
 
   const history = await db
     .select()
@@ -144,10 +123,7 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
 
   const chatMessages = [
     { role: "system" as const, content: SYSTEM_PROMPT },
-    ...history.map((m) => ({
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    })),
+    ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
   ];
 
   res.setHeader("Content-Type", "text/event-stream");
@@ -157,9 +133,24 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
   let fullResponse = "";
 
   try {
-    const stream = await openai.chat.completions.create({
-      model: "gpt-5-mini",
-      max_completion_tokens: 8192,
+    const aiBaseUrl = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+    const aiApiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+
+    if (!aiBaseUrl) {
+      const fallback = "I'm RoadBot! The AI integration isn't configured yet, but I can still help you navigate RoadSoS AI. Try reporting a road hazard via the Reports section, or use the SOS feature for emergencies.";
+      res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+      await db.insert(messages).values({ conversationId: id, role: "assistant", content: fallback });
+      return;
+    }
+
+    const { OpenAI } = await import("openai");
+    const openaiClient = new OpenAI({ baseURL: aiBaseUrl, apiKey: aiApiKey || "placeholder" });
+
+    const stream = await openaiClient.chat.completions.create({
+      model: "gpt-4o-mini",
+      max_completion_tokens: 1024,
       messages: chatMessages,
       stream: true,
     });
@@ -172,12 +163,7 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
       }
     }
 
-    await db.insert(messages).values({
-      conversationId: id,
-      role: "assistant",
-      content: fullResponse,
-    });
-
+    await db.insert(messages).values({ conversationId: id, role: "assistant", content: fullResponse });
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
   } catch (err) {

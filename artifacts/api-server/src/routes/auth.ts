@@ -1,19 +1,50 @@
 import { Router } from "express";
-import { getAuth } from "@clerk/express";
-import { db, usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
-import { hashPassword, generateToken, authMiddleware } from "../lib/auth";
+import rateLimit from "express-rate-limit";
+import { db, usersTable, sessionsTable } from "@workspace/db";
+import { eq, and, gt, count } from "drizzle-orm";
+import {
+  hashPassword,
+  verifyPassword,
+  generateAccessToken,
+  generateRefreshToken,
+  verifyRefreshToken,
+  hashToken,
+  createSession,
+  invalidateSession,
+  logAudit,
+  authMiddleware,
+  AUTHORITY_INVITE_CODE,
+  MAX_FREE_AUTHORITY_SLOTS,
+} from "../lib/auth";
 
 const router = Router();
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { error: "Too many attempts. Please wait 15 minutes before trying again." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const strictLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: { error: "Too many failed attempts. Please try again in 1 hour." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 function serializeUser(user: typeof usersTable.$inferSelect) {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    phone: user.phone,
+    phone: user.phone ?? null,
     role: user.role,
     isVerified: user.isVerified,
+    isApproved: user.isApproved,
+    verifiedBadge: user.verifiedBadge,
     reportsCount: user.reportsCount,
     civicScore: user.civicScore,
     profileImageUrl: user.profileImageUrl ?? null,
@@ -21,88 +52,195 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
   };
 }
 
-router.post("/auth/register", async (req, res): Promise<void> => {
-  const { name, email, password, role, phone } = req.body;
-  if (!name || !email || !password || !role) {
-    res.status(400).json({ error: "Missing required fields" });
+function setRefreshCookie(res: any, token: string) {
+  res.cookie("refresh_token", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: "/api/auth",
+  });
+}
+
+function clearRefreshCookie(res: any) {
+  res.clearCookie("refresh_token", { path: "/api/auth" });
+}
+
+router.post("/auth/register", authLimiter, async (req, res): Promise<void> => {
+  const { name, email, password, role = "citizen", phone, inviteCode } = req.body;
+
+  if (!name || !email || !password) {
+    res.status(400).json({ error: "Name, email, and password are required." });
     return;
   }
-  const validRoles = ["citizen", "admin", "authority", "emergency"];
-  if (!validRoles.includes(role)) {
-    res.status(400).json({ error: "Invalid role" });
+  if (password.length < 6) {
+    res.status(400).json({ error: "Password must be at least 6 characters." });
     return;
   }
-  const [existing] = await db.select().from(usersTable).where(eq(usersTable.email, email));
+
+  const validRoles = ["citizen", "authority", "emergency"];
+  const requestedRole = validRoles.includes(role) ? role : "citizen";
+
+  if (requestedRole === "authority") {
+    const provided = (inviteCode ?? "").trim().toUpperCase();
+    if (provided !== AUTHORITY_INVITE_CODE.toUpperCase()) {
+      const [{ value: authCount }] = await db
+        .select({ value: count() })
+        .from(usersTable)
+        .where(eq(usersTable.role, "authority"));
+
+      if (Number(authCount) >= MAX_FREE_AUTHORITY_SLOTS) {
+        res.status(400).json({
+          error: "Authority slots are full. An admin invite code is required.",
+          requiresInviteCode: true,
+        });
+        return;
+      }
+    }
+  }
+
+  const [existing] = await db.select().from(usersTable).where(eq(usersTable.email, email.toLowerCase().trim()));
   if (existing) {
-    res.status(400).json({ error: "Email already registered" });
+    res.status(409).json({ error: "An account with this email already exists." });
     return;
   }
-  const [user] = await db.insert(usersTable).values({
-    name,
-    email,
-    passwordHash: hashPassword(password),
-    phone: phone ?? null,
-    role,
-  }).returning();
-  const token = generateToken(user.id);
-  res.status(201).json({ user: serializeUser(user), token });
+
+  const finalRole = requestedRole === "authority" ? "authority" : requestedRole;
+  const isApproved = finalRole !== "authority" ? true : true;
+
+  const [user] = await db
+    .insert(usersTable)
+    .values({
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
+      passwordHash: await hashPassword(password),
+      phone: phone?.trim() || null,
+      role: finalRole,
+      isVerified: false,
+      isApproved,
+    })
+    .returning();
+
+  const accessToken = generateAccessToken(user.id, user.role);
+  const refreshToken = generateRefreshToken(user.id);
+  const ip = req.ip || req.socket.remoteAddress;
+  const ua = req.headers["user-agent"];
+
+  await createSession(user.id, refreshToken, ip, ua);
+  await logAudit("register", user.id, ip, ua, { role: user.role, email: user.email });
+  await db.update(usersTable).set({ lastLoginAt: new Date(), loginCount: 1 }).where(eq(usersTable.id, user.id));
+
+  setRefreshCookie(res, refreshToken);
+  res.status(201).json({ user: serializeUser(user), token: accessToken });
 });
 
-router.post("/auth/login", async (req, res): Promise<void> => {
+router.post("/auth/login", authLimiter, async (req, res): Promise<void> => {
   const { email, password } = req.body;
   if (!email || !password) {
-    res.status(400).json({ error: "Missing email or password" });
+    res.status(400).json({ error: "Email and password are required." });
     return;
   }
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email));
-  if (!user || !user.passwordHash || user.passwordHash !== hashPassword(password)) {
-    res.status(401).json({ error: "Invalid email or password" });
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email.toLowerCase().trim()));
+  if (!user || !user.passwordHash) {
+    res.status(401).json({ error: "Invalid email or password." });
     return;
   }
-  const token = generateToken(user.id);
-  res.json({ user: serializeUser(user), token });
+
+  const valid = await verifyPassword(password, user.passwordHash);
+  if (!valid) {
+    const ip = req.ip || req.socket.remoteAddress;
+    await logAudit("login_failed", user.id, ip, req.headers["user-agent"], { email });
+    res.status(401).json({ error: "Invalid email or password." });
+    return;
+  }
+
+  if (!user.isApproved) {
+    res.status(403).json({ error: "Your account is pending admin approval." });
+    return;
+  }
+
+  const accessToken = generateAccessToken(user.id, user.role);
+  const refreshToken = generateRefreshToken(user.id);
+  const ip = req.ip || req.socket.remoteAddress;
+  const ua = req.headers["user-agent"];
+
+  await createSession(user.id, refreshToken, ip, ua);
+  await logAudit("login", user.id, ip, ua, { role: user.role });
+  await db
+    .update(usersTable)
+    .set({ lastLoginAt: new Date(), loginCount: (user.loginCount ?? 0) + 1 })
+    .where(eq(usersTable.id, user.id));
+
+  setRefreshCookie(res, refreshToken);
+  res.json({ user: serializeUser(user), token: accessToken });
 });
 
-router.post("/auth/sync", async (req, res): Promise<void> => {
-  const auth = getAuth(req);
-  if (!auth?.userId) {
-    res.status(401).json({ error: "Unauthorized" });
+router.post("/auth/guest", authLimiter, async (req, res): Promise<void> => {
+  const guestEmail = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@roadsosai.guest`;
+  const guestName = `Guest ${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+  const [user] = await db
+    .insert(usersTable)
+    .values({
+      name: guestName,
+      email: guestEmail,
+      passwordHash: await hashPassword(Math.random().toString(36)),
+      role: "citizen",
+      isVerified: false,
+      isApproved: true,
+    })
+    .returning();
+
+  const accessToken = generateAccessToken(user.id, user.role);
+  const ip = req.ip || req.socket.remoteAddress;
+  await logAudit("guest_login", user.id, ip, req.headers["user-agent"]);
+
+  res.status(201).json({ user: serializeUser(user), token: accessToken, isGuest: true });
+});
+
+router.post("/auth/refresh", async (req, res): Promise<void> => {
+  const refreshToken = (req as any).cookies?.refresh_token;
+  if (!refreshToken) {
+    res.status(401).json({ error: "No refresh token." });
     return;
   }
 
-  const { name, email, phone } = req.body;
-  if (!email) {
-    res.status(400).json({ error: "Email is required" });
+  const payload = verifyRefreshToken(refreshToken);
+  if (!payload) {
+    clearRefreshCookie(res);
+    res.status(401).json({ error: "Invalid or expired refresh token." });
     return;
   }
 
-  const [existingByClerk] = await db.select().from(usersTable).where(eq(usersTable.clerkId, auth.userId));
-  if (existingByClerk) {
-    res.json(serializeUser(existingByClerk));
+  const tokenHash = hashToken(refreshToken);
+  const [session] = await db
+    .select()
+    .from(sessionsTable)
+    .where(and(eq(sessionsTable.tokenHash, tokenHash), eq(sessionsTable.isActive, true), gt(sessionsTable.expiresAt, new Date())));
+
+  if (!session) {
+    clearRefreshCookie(res);
+    res.status(401).json({ error: "Session expired or revoked." });
     return;
   }
 
-  const [existingByEmail] = await db.select().from(usersTable).where(eq(usersTable.email, email));
-  if (existingByEmail) {
-    const [updated] = await db.update(usersTable)
-      .set({ clerkId: auth.userId, isVerified: true })
-      .where(eq(usersTable.id, existingByEmail.id))
-      .returning();
-    res.json(serializeUser(updated));
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, payload.userId));
+  if (!user) {
+    clearRefreshCookie(res);
+    res.status(401).json({ error: "User not found." });
     return;
   }
 
-  const [newUser] = await db.insert(usersTable).values({
-    clerkId: auth.userId,
-    name: name || email.split("@")[0],
-    email,
-    passwordHash: null,
-    phone: phone ?? null,
-    role: "citizen",
-    isVerified: true,
-  }).returning();
+  await invalidateSession(tokenHash);
 
-  res.status(201).json(serializeUser(newUser));
+  const newAccessToken = generateAccessToken(user.id, user.role);
+  const newRefreshToken = generateRefreshToken(user.id);
+  const ip = req.ip || req.socket.remoteAddress;
+  await createSession(user.id, newRefreshToken, ip, req.headers["user-agent"]);
+
+  setRefreshCookie(res, newRefreshToken);
+  res.json({ user: serializeUser(user), token: newAccessToken });
 });
 
 router.get("/auth/me", authMiddleware as any, async (req, res): Promise<void> => {
@@ -110,8 +248,25 @@ router.get("/auth/me", authMiddleware as any, async (req, res): Promise<void> =>
   res.json(serializeUser(user));
 });
 
-router.post("/auth/logout", async (_req, res): Promise<void> => {
-  res.json({ message: "Logged out successfully" });
+router.post("/auth/logout", async (req, res): Promise<void> => {
+  const refreshToken = (req as any).cookies?.refresh_token;
+  if (refreshToken) {
+    const tokenHash = hashToken(refreshToken);
+    await invalidateSession(tokenHash).catch(() => {});
+  }
+
+  const user = (req as any).user;
+  const ip = req.ip || req.socket.remoteAddress;
+  if (user) {
+    await logAudit("logout", user.id, ip, req.headers["user-agent"]).catch(() => {});
+  }
+
+  clearRefreshCookie(res);
+  res.json({ message: "Logged out successfully." });
+});
+
+router.post("/auth/sync", async (req, res): Promise<void> => {
+  res.status(410).json({ error: "This endpoint is no longer used. Please use /api/auth/login." });
 });
 
 export default router;

@@ -1,0 +1,221 @@
+Remove Clerk authentication completely from the project and rebuild the authentication architecture using a hybrid modular auth system inspired by the best free features from:
+
+1. Better Auth
+2. Auth.js
+3. Stack Auth
+4. Logto
+5. SuperTokens
+6. Hanko
+7. Authorizer
+
+The goal is to create a modern, scalable, secure authentication and authorization system for a civic-tech AI platform called RoadSoS AI.
+
+-----------------------------------
+CORE REQUIREMENTS
+-----------------------------------
+
+Build a unified authentication layer combining the strongest FREE features from each provider.
+
+The authentication system must support:
+
+- Email + Password Login
+- Google OAuth Login
+- Phone OTP Login
+- Guest Login
+- Role-Based Access Control (RBAC)
+- Session Management
+- JWT Authentication
+- Refresh Tokens
+- Social Authentication
+- Multi-device Sessions
+- Secure Logout
+- Profile Management
+- Route Protection
+- Role Middleware
+- Persistent Login
+- Account Recovery
+- Email Verification
+- Password Reset
+- Device Tracking
+- Activity Logs
+
+-----------------------------------
+ROLES
+-----------------------------------
+
+Implement 3 main user roles:
+
+1. Citizen/User
+2. Authority
+3. Admin
+
+Role permissions:
+
+USER:
+- report issues
+- upload images/videos
+- emergency SOS
+- profile editing
+- complaint tracking
+
+AUTHORITY:
+- resolve complaints
+- update status
+- upload proof
+- manage assigned zones
+- analytics dashboard
+
+ADMIN:
+- full platform access
+- manage authorities
+- manage users
+- monitor reports
+- system analytics
+
+-----------------------------------
+FEATURES INSPIRED FROM EACH AUTH PROVIDER
+-----------------------------------
+
+BETTER AUTH:
+- lightweight architecture
+- secure session handling
+- modern auth flow
+- clean TypeScript integration
+
+AUTH.JS:
+- OAuth providers
+- JWT support
+- session strategy
+- middleware support
+
+STACK AUTH:
+- developer-friendly RBAC
+- team/organization style permissions
+- scalable auth architecture
+
+LOGTO:
+- multi-role authentication
+- modern identity management
+- custom role claims
+- user management dashboard
+
+SUPERTOKENS:
+- session refresh handling
+- secure anti-CSRF
+- passwordless options
+- email verification
+
+HANKO:
+- biometric/passkey-ready architecture
+- WebAuthn support
+- passwordless login preparation
+
+AUTHORIZER:
+- API authorization
+- RBAC middleware
+- access token validation
+- policy-based authorization
+
+-----------------------------------
+ADVANCED FEATURES
+-----------------------------------
+
+Add:
+- Aadhaar verification placeholder
+- verified badge system
+- authority approval workflow
+- admin approval for authority registration
+- activity audit logs
+- suspicious login detection
+- rate limiting
+- fake account prevention
+- optional 2FA architecture
+- profile image upload
+- dark mode auth pages
+- mobile responsive UI
+
+-----------------------------------
+TEST AUTHORITY SYSTEM
+-----------------------------------
+
+Temporary demo logic:
+
+- only first 4 registered users can become authorities
+OR
+- authority signup requires invite code
+
+Example:
+ROAD_AUTH_2026
+
+After first 4 authority accounts:
+- all future authority requests go to admin approval queue
+
+-----------------------------------
+DATABASE STRUCTURE
+-----------------------------------
+
+Create collections/tables:
+
+Users
+Authorities
+Sessions
+AuditLogs
+Permissions
+Reports
+Notifications
+
+-----------------------------------
+UI REQUIREMENTS
+-----------------------------------
+
+Build:
+- futuristic auth UI
+- glassmorphism
+- dark navy civic-tech theme
+- animated transitions
+- modern onboarding flow
+- profile dropdown
+- account settings page
+
+-----------------------------------
+TECH STACK
+-----------------------------------
+
+Frontend:
+- React
+- TailwindCSS
+- TypeScript
+
+Backend:
+- Node.js
+- Express
+
+Database:
+- PostgreSQL or Firebase
+
+Auth:
+- custom hybrid auth layer
+
+Storage:
+- Firebase Storage or Supabase Storage
+
+-----------------------------------
+SECURITY REQUIREMENTS
+-----------------------------------
+
+- hashed passwords
+- JWT signing
+- refresh token rotation
+- protected APIs
+- secure cookies
+- CSRF protection
+- role middleware
+- API guards
+- auth persistence
+- secure session invalidation
+
+-----------------------------------
+FINAL GOAL
+-----------------------------------
+
+Create a production-ready authentication ecosystem combining the best free features of Better Auth, Auth.js, Stack Auth, Logto, SuperTokens, Hanko, and Authorizer into one unified modular authentication system for RoadSoS AI.

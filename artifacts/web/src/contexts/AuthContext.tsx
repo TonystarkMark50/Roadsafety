@@ -1,14 +1,18 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { useAuth as useClerkAuth, useUser, useClerk } from "@clerk/react";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
 
-interface LocalUser {
+export interface LocalUser {
   id: number;
   name: string;
   email: string;
   phone?: string | null;
   role: string;
   isVerified: boolean;
+  isApproved: boolean;
+  verifiedBadge?: boolean;
   reportsCount: number;
+  civicScore?: number;
+  profileImageUrl?: string | null;
   createdAt: string;
 }
 
@@ -16,7 +20,7 @@ interface AuthContextValue {
   user: LocalUser | null;
   token: string | null;
   isLoading: boolean;
-  setAuth: (token: string) => void;
+  setAuth: (token: string, user?: LocalUser) => void;
   clearAuth: () => void;
 }
 
@@ -28,64 +32,74 @@ const AuthContext = createContext<AuthContextValue>({
   clearAuth: () => {},
 });
 
+const TOKEN_KEY = "roadsosai_token";
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { isSignedIn, isLoaded } = useClerkAuth();
-  const { user: clerkUser } = useUser();
-  const { signOut } = useClerk();
-  const [localUser, setLocalUser] = useState<LocalUser | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [synced, setSynced] = useState(false);
+  const [user, setUser] = useState<LocalUser | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn || !clerkUser || synced || syncing) return;
+    const storedToken = localStorage.getItem(TOKEN_KEY);
+    if (!storedToken) {
+      setAuthTokenGetter(async () => null);
+      setIsLoading(false);
+      return;
+    }
 
-    setSyncing(true);
-    const email = clerkUser.primaryEmailAddress?.emailAddress ?? "";
-    const name = clerkUser.fullName || email.split("@")[0];
+    setToken(storedToken);
+    setAuthTokenGetter(async () => storedToken);
 
-    fetch("/api/auth/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ name, email }),
+    fetch("/api/auth/me", {
+      headers: { Authorization: `Bearer ${storedToken}` },
     })
       .then((r) => {
-        if (!r.ok) throw new Error("sync failed");
+        if (!r.ok) throw new Error("auth failed");
         return r.json();
       })
-      .then((user) => {
-        setLocalUser(user);
-        setSynced(true);
+      .then((u: LocalUser) => {
+        setUser(u);
       })
-      .catch(() => {})
-      .finally(() => setSyncing(false));
-  }, [isSignedIn, isLoaded, clerkUser, synced, syncing]);
+      .catch(() => {
+        localStorage.removeItem(TOKEN_KEY);
+        setToken(null);
+        setAuthTokenGetter(async () => null);
+      })
+      .finally(() => setIsLoading(false));
+  }, []);
 
-  useEffect(() => {
-    if (isLoaded && !isSignedIn) {
-      setLocalUser(null);
-      setSynced(false);
+  const setAuth = useCallback((newToken: string, newUser?: LocalUser) => {
+    localStorage.setItem(TOKEN_KEY, newToken);
+    setToken(newToken);
+    setAuthTokenGetter(async () => newToken);
+    if (newUser) {
+      setUser(newUser);
+    } else {
+      fetch("/api/auth/me", {
+        headers: { Authorization: `Bearer ${newToken}` },
+      })
+        .then((r) => r.json())
+        .then(setUser)
+        .catch(() => {});
     }
-  }, [isSignedIn, isLoaded]);
+  }, []);
 
   const clearAuth = useCallback(() => {
-    setLocalUser(null);
-    setSynced(false);
-    signOut();
-  }, [signOut]);
-
-  const isLoading = !isLoaded || (!!isSignedIn && !synced && !localUser);
+    const storedToken = localStorage.getItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+    setAuthTokenGetter(async () => null);
+    if (storedToken) {
+      fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${storedToken}` },
+      }).catch(() => {});
+    }
+  }, []);
 
   return (
-    <AuthContext.Provider
-      value={{
-        user: localUser,
-        token: null,
-        isLoading,
-        setAuth: () => {},
-        clearAuth,
-      }}
-    >
+    <AuthContext.Provider value={{ user, token, isLoading, setAuth, clearAuth }}>
       {children}
     </AuthContext.Provider>
   );
