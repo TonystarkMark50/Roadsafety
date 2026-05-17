@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReportCard } from "@/components/ReportCard";
 import { StatCard } from "@/components/StatCard";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSidebar } from "@/contexts/SidebarContext";
 import { useColors } from "@/hooks/useColors";
 
 function timeAgo(dateStr: string) {
@@ -37,6 +38,7 @@ export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { openSidebar } = useSidebar();
 
   const { data: summary, isLoading: summaryLoading, refetch: refetchSummary } = useGetDashboardSummary();
   const { data: activity, refetch: refetchActivity } = useGetRecentActivity();
@@ -63,12 +65,22 @@ export default function HomeScreen() {
       }
     >
       <View style={styles.headerRow}>
-        <View>
+        {/* Hamburger menu button */}
+        <TouchableOpacity
+          style={[styles.hamburgerBtn, { backgroundColor: colors.muted, borderColor: colors.border }]}
+          onPress={openSidebar}
+          activeOpacity={0.7}
+        >
+          <Feather name="menu" size={20} color={colors.foreground} />
+        </TouchableOpacity>
+
+        <View style={styles.titleBlock}>
           <Text style={[styles.greeting, { color: colors.mutedForeground }]}>
             {user ? `Hello, ${user.name.split(" ")[0]}` : "Welcome to"}
           </Text>
           <Text style={[styles.appTitle, { color: colors.foreground }]}>RoadSoS AI</Text>
         </View>
+
         <TouchableOpacity
           style={[styles.sosBtn, { backgroundColor: colors.destructive }]}
           onPress={() => router.push("/(tabs)/emergency")}
@@ -191,14 +203,23 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 10,
   },
+  hamburgerBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  titleBlock: { flex: 1 },
   greeting: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
   },
   appTitle: {
-    fontSize: 26,
+    fontSize: 22,
     fontFamily: "Inter_700Bold",
     letterSpacing: -0.5,
   },

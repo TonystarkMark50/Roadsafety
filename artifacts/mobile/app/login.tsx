@@ -36,7 +36,7 @@ export default function LoginScreen() {
   useWarmUpBrowser();
 
   const { startSSOFlow } = useSSO();
-  const { signIn, fetchStatus } = useSignIn();
+  const { signIn, setActive, fetchStatus } = useSignIn();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -49,53 +49,46 @@ export default function LoginScreen() {
       setError("Please enter your email and password.");
       return;
     }
+    if (!signIn) return;
     setError("");
     setLoading(true);
     try {
-      const { error: signInError } = await signIn.password({
-        emailAddress: email.trim(),
+      const result = await signIn.create({
+        identifier: email.trim(),
         password,
       });
-      if (signInError) {
-        setError(signInError.message ?? "Sign-in failed. Please try again.");
+      if (result.status === "complete") {
+        await setActive({ session: result.createdSessionId });
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        router.replace("/(tabs)");
+      } else {
+        setError("Additional verification required. Please try again.");
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        return;
-      }
-      if (signIn.status === "complete") {
-        await signIn.finalize({
-          navigate: async ({ session }) => {
-            if (session?.currentTask) return;
-            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            router.replace("/(tabs)");
-          },
-        });
       }
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Sign-in failed. Please try again.";
+      const clerkErr = e as { errors?: { message?: string }[] };
+      const msg =
+        clerkErr?.errors?.[0]?.message ??
+        (e instanceof Error ? e.message : "Sign-in failed. Please try again.");
       setError(msg);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setLoading(false);
     }
-  }, [email, password, signIn]);
+  }, [email, password, signIn, setActive]);
 
   const handleGoogleLogin = useCallback(async () => {
     setError("");
     setLoading(true);
     try {
-      const { createdSessionId, setActive } = await startSSOFlow({
+      const { createdSessionId, setActive: ssoSetActive } = await startSSOFlow({
         strategy: "oauth_google",
         redirectUrl: AuthSession.makeRedirectUri(),
       });
-      if (createdSessionId) {
-        await setActive!({
-          session: createdSessionId,
-          navigate: async ({ session }) => {
-            if (session?.currentTask) return;
-            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            router.replace("/(tabs)");
-          },
-        });
+      if (createdSessionId && ssoSetActive) {
+        await ssoSetActive({ session: createdSessionId });
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        router.replace("/(tabs)");
       }
     } catch {
       setError("Google sign-in failed. Please try again.");
@@ -105,7 +98,7 @@ export default function LoginScreen() {
     }
   }, [startSSOFlow]);
 
-  const busy = loading || fetchStatus === "fetching";
+  const busy = loading || fetchStatus === "loading";
 
   return (
     <KeyboardAvoidingView
@@ -144,6 +137,24 @@ export default function LoginScreen() {
               </Text>
             </View>
           ) : null}
+
+          <TouchableOpacity
+            style={[styles.googleBtn, { backgroundColor: colors.card, borderColor: colors.border }, busy && styles.btnDisabled]}
+            onPress={handleGoogleLogin}
+            disabled={busy}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.googleIcon}>G</Text>
+            <Text style={[styles.googleBtnText, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+              Continue with Google
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>or sign in with email</Text>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          </View>
 
           <View style={styles.fields}>
             <View style={[styles.inputWrap, { backgroundColor: colors.muted, borderColor: colors.border }]}>
@@ -184,33 +195,13 @@ export default function LoginScreen() {
             disabled={busy}
             activeOpacity={0.8}
           >
-            {busy && !loading ? (
-              <ActivityIndicator color={colors.primaryForeground} size="small" />
-            ) : loading ? (
+            {busy ? (
               <ActivityIndicator color={colors.primaryForeground} size="small" />
             ) : (
               <Text style={[styles.btnText, { color: colors.primaryForeground, fontFamily: "Inter_600SemiBold" }]}>
                 Sign In
               </Text>
             )}
-          </TouchableOpacity>
-
-          <View style={styles.dividerRow}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>or</Text>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-          </View>
-
-          <TouchableOpacity
-            style={[styles.googleBtn, { backgroundColor: colors.card, borderColor: colors.border }, busy && styles.btnDisabled]}
-            onPress={handleGoogleLogin}
-            disabled={busy}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.googleIcon]}>G</Text>
-            <Text style={[styles.googleBtnText, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-              Continue with Google
-            </Text>
           </TouchableOpacity>
 
           <View style={styles.row}>
@@ -284,10 +275,10 @@ const styles = StyleSheet.create({
   dividerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
   },
   dividerLine: { flex: 1, height: 1 },
-  dividerText: { fontSize: 13 },
+  dividerText: { fontSize: 11 },
   googleBtn: {
     flexDirection: "row",
     alignItems: "center",

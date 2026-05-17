@@ -1,8 +1,10 @@
-import { useSignUp } from "@clerk/expo";
+import * as WebBrowser from "expo-web-browser";
+import * as AuthSession from "expo-auth-session";
+import { useSSO, useSignUp } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -18,10 +20,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 
+WebBrowser.maybeCompleteAuthSession();
+
+function useWarmUpBrowser() {
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    void WebBrowser.warmUpAsync();
+    return () => { void WebBrowser.coolDownAsync(); };
+  }, []);
+}
+
 export default function RegisterScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { signUp, fetchStatus } = useSignUp();
+  useWarmUpBrowser();
+
+  const { startSSOFlow } = useSSO();
+  const { signUp, setActive, fetchStatus } = useSignUp();
 
   const [step, setStep] = useState<"form" | "verify">("form");
   const [email, setEmail] = useState("");
@@ -31,7 +46,28 @@ export default function RegisterScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const busy = loading || fetchStatus === "fetching";
+  const busy = loading || fetchStatus === "loading";
+
+  const handleGoogleSignUp = useCallback(async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const { createdSessionId, setActive: ssoSetActive } = await startSSOFlow({
+        strategy: "oauth_google",
+        redirectUrl: AuthSession.makeRedirectUri(),
+      });
+      if (createdSessionId && ssoSetActive) {
+        await ssoSetActive({ session: createdSessionId });
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        router.replace("/(tabs)");
+      }
+    } catch {
+      setError("Google sign-up failed. Please try again.");
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setLoading(false);
+    }
+  }, [startSSOFlow]);
 
   async function handleSignUp() {
     if (!email.trim() || !password.trim()) {
@@ -42,22 +78,21 @@ export default function RegisterScreen() {
       setError("Password must be at least 8 characters.");
       return;
     }
+    if (!signUp) return;
     setError("");
     setLoading(true);
     try {
-      const { error: signUpError } = await signUp.password({
+      await signUp.create({
         emailAddress: email.trim(),
         password,
       });
-      if (signUpError) {
-        setError(signUpError.message ?? "Sign-up failed. Please try again.");
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        return;
-      }
-      await signUp.verifications.sendEmailCode();
+      await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
       setStep("verify");
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Sign-up failed. Please try again.";
+      const clerkErr = e as { errors?: { message?: string }[] };
+      const msg =
+        clerkErr?.errors?.[0]?.message ??
+        (e instanceof Error ? e.message : "Sign-up failed. Please try again.");
       setError(msg);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
@@ -70,23 +105,23 @@ export default function RegisterScreen() {
       setError("Please enter the verification code.");
       return;
     }
+    if (!signUp) return;
     setError("");
     setLoading(true);
     try {
-      await signUp.verifications.verifyEmailCode({ code: code.trim() });
-      if (signUp.status === "complete") {
-        await signUp.finalize({
-          navigate: async ({ session }) => {
-            if (session?.currentTask) return;
-            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            router.replace("/(tabs)");
-          },
-        });
+      const result = await signUp.attemptEmailAddressVerification({ code: code.trim() });
+      if (result.status === "complete") {
+        await setActive({ session: result.createdSessionId });
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        router.replace("/(tabs)");
       } else {
-        setError("Verification failed. Please try again.");
+        setError("Verification incomplete. Please try again.");
       }
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Invalid code. Please try again.";
+      const clerkErr = e as { errors?: { message?: string }[] };
+      const msg =
+        clerkErr?.errors?.[0]?.message ??
+        (e instanceof Error ? e.message : "Invalid code. Please try again.");
       setError(msg);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
@@ -95,10 +130,11 @@ export default function RegisterScreen() {
   }
 
   async function resendCode() {
+    if (!signUp) return;
     setError("");
     setLoading(true);
     try {
-      await signUp.verifications.sendEmailCode();
+      await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
     } catch {
       setError("Failed to resend code. Please try again.");
     } finally {
@@ -141,11 +177,18 @@ export default function RegisterScreen() {
               </View>
             ) : null}
 
+            <View style={[styles.otpHint, { backgroundColor: colors.primary + "10", borderColor: colors.primary + "30" }]}>
+              <Feather name="shield" size={14} color={colors.primary} />
+              <Text style={[styles.otpHintText, { color: colors.primary, fontFamily: "Inter_400Regular" }]}>
+                Enter the one-time code to verify your email
+              </Text>
+            </View>
+
             <View style={[styles.inputWrap, { backgroundColor: colors.muted, borderColor: colors.border }]}>
               <Feather name="hash" size={16} color={colors.mutedForeground} />
               <TextInput
                 style={[styles.input, { color: colors.foreground, fontFamily: "Inter_400Regular" }]}
-                placeholder="Verification code"
+                placeholder="6-digit verification code"
                 placeholderTextColor={colors.mutedForeground}
                 value={code}
                 onChangeText={setCode}
@@ -224,6 +267,24 @@ export default function RegisterScreen() {
               </Text>
             </View>
           ) : null}
+
+          <TouchableOpacity
+            style={[styles.googleBtn, { backgroundColor: colors.card, borderColor: colors.border }, busy && styles.btnDisabled]}
+            onPress={handleGoogleSignUp}
+            disabled={busy}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.googleIcon}>G</Text>
+            <Text style={[styles.googleBtnText, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+              Continue with Google
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>or sign up with email</Text>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          </View>
 
           <View style={styles.fields}>
             <View style={[styles.inputWrap, { backgroundColor: colors.muted, borderColor: colors.border }]}>
@@ -323,6 +384,15 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   errorText: { fontSize: 13, flex: 1 },
+  otpHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  otpHintText: { fontSize: 12, flex: 1, lineHeight: 16 },
   fields: { gap: 10 },
   inputWrap: {
     flexDirection: "row",
@@ -341,6 +411,24 @@ const styles = StyleSheet.create({
   },
   btnDisabled: { opacity: 0.6 },
   btnText: { fontSize: 15 },
+  dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  dividerLine: { flex: 1, height: 1 },
+  dividerText: { fontSize: 11 },
+  googleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 13,
+    gap: 10,
+  },
+  googleIcon: { fontSize: 18, fontWeight: "700", color: "#4285F4" },
+  googleBtnText: { fontSize: 15 },
   row: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
   rowText: { fontSize: 13 },
   link: { fontSize: 13 },

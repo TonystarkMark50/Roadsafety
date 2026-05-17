@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReportCard } from "@/components/ReportCard";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme, type ThemeMode } from "@/contexts/ThemeContext";
 import { useColors } from "@/hooks/useColors";
 
 function RoleTag({ role }: { role: string }) {
@@ -28,7 +29,7 @@ function RoleTag({ role }: { role: string }) {
   };
   const color = COLOR_MAP[role] ?? colors.primary;
   return (
-    <View style={[{ backgroundColor: color + "20", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 }]}>
+    <View style={[{ backgroundColor: color + "20", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, alignSelf: "flex-start" }]}>
       <Text style={[{ color, fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" }]}>
         {role}
       </Text>
@@ -36,10 +37,17 @@ function RoleTag({ role }: { role: string }) {
   );
 }
 
+const THEME_OPTIONS: { label: string; value: ThemeMode; icon: keyof typeof Feather.glyphMap }[] = [
+  { label: "Light", value: "light", icon: "sun" },
+  { label: "Dark", value: "dark", icon: "moon" },
+  { label: "System", value: "system", icon: "smartphone" },
+];
+
 export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
+  const { mode: themeMode, setMode: setThemeMode } = useTheme();
 
   const { data: me } = useGetMe({ query: { enabled: !!user } });
   const { data: myReports } = useGetMyReports({ query: { enabled: !!user } });
@@ -129,6 +137,45 @@ export default function ProfileScreen() {
             <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{stat.label}</Text>
           </View>
         ))}
+      </View>
+
+      {/* Appearance / Theme toggle */}
+      <View style={[styles.themeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={styles.themeHeader}>
+          <View style={[styles.themeHeaderIcon, { backgroundColor: colors.primary + "18" }]}>
+            <Feather name="eye" size={16} color={colors.primary} />
+          </View>
+          <Text style={[styles.themeTitle, { color: colors.foreground }]}>Appearance</Text>
+        </View>
+        <View style={styles.themeOptions}>
+          {THEME_OPTIONS.map((opt) => {
+            const active = themeMode === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                style={[
+                  styles.themeOption,
+                  { borderColor: active ? colors.primary : colors.border },
+                  active && { backgroundColor: colors.primary + "12" },
+                ]}
+                onPress={async () => {
+                  setThemeMode(opt.value);
+                  await Haptics.selectionAsync();
+                }}
+                activeOpacity={0.75}
+              >
+                <Feather name={opt.icon} size={18} color={active ? colors.primary : colors.mutedForeground} />
+                <Text style={[
+                  styles.themeOptionLabel,
+                  { color: active ? colors.primary : colors.mutedForeground },
+                  active && { fontFamily: "Inter_600SemiBold" },
+                ]}>
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       <View style={[styles.menuCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -285,6 +332,45 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 11,
     fontFamily: "Inter_400Regular",
+  },
+  themeCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    gap: 12,
+  },
+  themeHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  themeHeaderIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  themeTitle: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+  },
+  themeOptions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  themeOption: {
+    flex: 1,
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1.5,
+  },
+  themeOptionLabel: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
   },
   menuCard: {
     borderRadius: 12,

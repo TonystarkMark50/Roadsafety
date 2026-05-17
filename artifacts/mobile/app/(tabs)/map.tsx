@@ -263,8 +263,26 @@ function MapSearchBar({
   const [results, setResults] = useState<GeoResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [locating, setLocating] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
+
+  async function flyToMyLocation() {
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permission denied", "Location permission is required to use this feature.");
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      mapRef.current?.flyTo(pos.coords.latitude, pos.coords.longitude);
+    } catch {
+      Alert.alert("Error", "Could not get your location. Please try again.");
+    } finally {
+      setLocating(false);
+    }
+  }
 
   async function doSearch(q: string) {
     if (!q.trim()) { setResults([]); return; }
@@ -311,29 +329,45 @@ function MapSearchBar({
 
   return (
     <View style={[ss.searchWrap, { top: topOffset }]}>
-      {/* Input pill */}
-      <View style={[ss.searchPill, focused && ss.searchPillFocused]}>
-        <Feather name="search" size={16} color={focused ? "#3b82f6" : "#64748b"} />
-        <TextInput
-          ref={inputRef}
-          value={query}
-          onChangeText={onChangeText}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 150)}
-          placeholder="Search location…"
-          placeholderTextColor="#475569"
-          returnKeyType="search"
-          onSubmitEditing={() => doSearch(query)}
-          style={ss.searchInput}
-        />
-        {searching
-          ? <ActivityIndicator size="small" color="#3b82f6" style={{ width: 18 }} />
-          : query.length > 0
-            ? <TouchableOpacity onPress={onClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Feather name="x-circle" size={15} color="#64748b" />
-              </TouchableOpacity>
-            : <Feather name="map-pin" size={14} color="#334155" />
-        }
+      {/* Row containing search pill + GPS button */}
+      <View style={ss.searchRow}>
+        <View style={[ss.searchPill, focused && ss.searchPillFocused, { flex: 1 }]}>
+          <Feather name="search" size={16} color={focused ? "#3b82f6" : "#64748b"} />
+          <TextInput
+            ref={inputRef}
+            value={query}
+            onChangeText={onChangeText}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setTimeout(() => setFocused(false), 150)}
+            placeholder="Search location…"
+            placeholderTextColor="#475569"
+            returnKeyType="search"
+            onSubmitEditing={() => doSearch(query)}
+            style={ss.searchInput}
+          />
+          {searching
+            ? <ActivityIndicator size="small" color="#3b82f6" style={{ width: 18 }} />
+            : query.length > 0
+              ? <TouchableOpacity onPress={onClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Feather name="x-circle" size={15} color="#64748b" />
+                </TouchableOpacity>
+              : null
+          }
+        </View>
+
+        {/* My Location GPS button */}
+        <TouchableOpacity
+          style={[ss.gpsBtn, locating && { opacity: 0.6 }]}
+          onPress={flyToMyLocation}
+          disabled={locating}
+          activeOpacity={0.8}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+        >
+          {locating
+            ? <ActivityIndicator size="small" color="#3b82f6" />
+            : <Feather name="navigation" size={18} color="#3b82f6" />
+          }
+        </TouchableOpacity>
       </View>
 
       {/* Dropdown */}
@@ -369,6 +403,9 @@ const ss = StyleSheet.create({
   searchWrap: {
     position: "absolute", left: 12, right: 12, zIndex: 30,
   },
+  searchRow: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+  },
   searchPill: {
     flexDirection: "row", alignItems: "center", gap: 9,
     backgroundColor: "rgba(15,23,42,0.95)",
@@ -380,6 +417,14 @@ const ss = StyleSheet.create({
   searchPillFocused: {
     borderColor: "rgba(59,130,246,0.5)",
     shadowColor: "#3b82f6", shadowOpacity: 0.25,
+  },
+  gpsBtn: {
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: "rgba(15,23,42,0.95)",
+    alignItems: "center", justifyContent: "center",
+    borderWidth: 1.5, borderColor: "rgba(59,130,246,0.3)",
+    shadowColor: "#3b82f6", shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25, shadowRadius: 10, elevation: 10,
   },
   searchInput: {
     flex: 1, fontSize: 14, color: "#e2e8f0",

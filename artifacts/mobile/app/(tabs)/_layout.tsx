@@ -11,6 +11,8 @@ import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
 import ChatBot from "@/components/ChatBot";
+import { SidebarDrawer } from "@/components/SidebarDrawer";
+import { SidebarProvider } from "@/contexts/SidebarContext";
 
 function NativeTabLayout() {
   return (
@@ -171,9 +173,12 @@ export default function TabLayout() {
   const tabContent = isLiquidGlassAvailable() ? <NativeTabLayout /> : <ClassicTabLayout />;
 
   return (
-    <View style={{ flex: 1 }}>
-      {tabContent}
-      <ChatBot />
-    </View>
+    <SidebarProvider>
+      <View style={{ flex: 1 }}>
+        {tabContent}
+        <ChatBot />
+        <SidebarDrawer />
+      </View>
+    </SidebarProvider>
   );
 }
