@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { AlertCircle, Eye, EyeOff, Mail, Lock, Zap, ArrowRight, Users } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Mail, Lock, Zap, ArrowRight } from "lucide-react";
+import GoogleSignIn from "@/components/GoogleSignIn";
 
 export default function Login() {
   const { setAuth } = useAuth();
@@ -11,7 +12,6 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [isGuest, setIsGuest] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,28 +35,9 @@ export default function Login() {
       setAuth(data.token, data.user);
       setLocation("/dashboard");
     } catch {
-      setError("Network error. Please try again.");
+      setError("Unable to reach the server. Please check your connection and try again.");
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleGuest() {
-    setIsGuest(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/auth/guest", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Guest login failed.");
-        return;
-      }
-      setAuth(data.token, data.user);
-      setLocation("/dashboard");
-    } catch {
-      setError("Network error. Please try again.");
-    } finally {
-      setIsGuest(false);
     }
   }
 
@@ -162,6 +143,17 @@ export default function Login() {
             </div>
           )}
 
+          {/* Google Sign-In */}
+          <div style={{ marginBottom: 20 }}>
+            <GoogleSignIn onError={setError} text="signin_with" />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+            <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+            <span style={{ fontSize: 12, color: "#334155" }}>or sign in with email</span>
+            <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+          </div>
+
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div>
               <label style={{ fontSize: 13, fontWeight: 500, color: "#94a3b8", display: "block", marginBottom: 6 }}>
@@ -172,9 +164,7 @@ export default function Login() {
                 padding: "11px 14px", borderRadius: 10,
                 background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)",
                 transition: "border-color 0.15s",
-              }}
-                onFocus={() => {}} onBlur={() => {}}
-              >
+              }}>
                 <Mail style={{ width: 15, height: 15, color: "#475569", flexShrink: 0 }} />
                 <input
                   data-testid="input-email"
@@ -248,33 +238,6 @@ export default function Login() {
               )}
             </button>
           </form>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "20px 0" }}>
-            <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
-            <span style={{ fontSize: 12, color: "#334155" }}>or</span>
-            <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleGuest}
-            disabled={isGuest || loading}
-            style={{
-              display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-              padding: "12px 20px", borderRadius: 10, width: "100%",
-              background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)",
-              color: "#94a3b8", fontSize: 13, fontWeight: 500, cursor: "pointer",
-              transition: "all 0.15s",
-            }}
-          >
-            <Users style={{ width: 14, height: 14 }} />
-            {isGuest ? "Entering as guest..." : "Continue as Guest"}
-          </button>
-
-          <div style={{ marginTop: 16, padding: "10px 14px", borderRadius: 8, background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.12)" }}>
-            <div style={{ fontSize: 11, color: "#475569", marginBottom: 4 }}>Demo accounts</div>
-            <div style={{ fontSize: 12, color: "#60a5fa", fontFamily: "monospace" }}>admin@roadsosai.com / password123</div>
-          </div>
 
           <div style={{ marginTop: 24, textAlign: "center", fontSize: 13, color: "#475569" }}>
             No account?{" "}

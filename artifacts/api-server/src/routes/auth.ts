@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { OAuth2Client } from "google-auth-library";
 import { db, usersTable, sessionsTable } from "@workspace/db";
 import { eq, and, gt, count } from "drizzle-orm";
 import {
@@ -263,6 +264,97 @@ router.post("/auth/logout", async (req, res): Promise<void> => {
 
   clearRefreshCookie(res);
   res.json({ message: "Logged out successfully." });
+});
+
+router.post("/auth/google", authLimiter, async (req, res): Promise<void> => {
+  const { idToken, role = "citizen", inviteCode } = req.body;
+  if (!idToken) {
+    res.status(400).json({ error: "Google ID token is required." });
+    return;
+  }
+
+  const googleClientId = process.env.GOOGLE_CLIENT_ID;
+  if (!googleClientId) {
+    res.status(503).json({ error: "Google sign-in is not configured on this server." });
+    return;
+  }
+
+  let payload: any;
+  try {
+    const client = new OAuth2Client(googleClientId);
+    const ticket = await client.verifyIdToken({ idToken, audience: googleClientId });
+    payload = ticket.getPayload();
+  } catch {
+    res.status(401).json({ error: "Invalid Google token. Please try again." });
+    return;
+  }
+
+  if (!payload?.email) {
+    res.status(400).json({ error: "Could not retrieve email from Google account." });
+    return;
+  }
+
+  const email = payload.email.toLowerCase().trim();
+  const name = payload.name || payload.email.split("@")[0];
+  const picture = payload.picture || null;
+  const ip = req.ip || req.socket.remoteAddress;
+  const ua = req.headers["user-agent"];
+
+  const [existing] = await db.select().from(usersTable).where(eq(usersTable.email, email));
+
+  if (existing) {
+    if (!existing.isApproved) {
+      res.status(403).json({ error: "Your account is pending admin approval." });
+      return;
+    }
+    const accessToken = generateAccessToken(existing.id, existing.role);
+    const refreshToken = generateRefreshToken(existing.id);
+    await createSession(existing.id, refreshToken, ip, ua);
+    await logAudit("login", existing.id, ip, ua, { method: "google" });
+    await db.update(usersTable)
+      .set({ lastLoginAt: new Date(), loginCount: (existing.loginCount ?? 0) + 1, profileImageUrl: picture ?? existing.profileImageUrl })
+      .where(eq(usersTable.id, existing.id));
+    setRefreshCookie(res, refreshToken);
+    res.json({ user: serializeUser(existing), token: accessToken });
+    return;
+  }
+
+  const validRoles = ["citizen", "authority", "emergency"];
+  const requestedRole = validRoles.includes(role) ? role : "citizen";
+
+  if (requestedRole === "authority") {
+    const provided = (inviteCode ?? "").trim().toUpperCase();
+    if (provided !== AUTHORITY_INVITE_CODE.toUpperCase()) {
+      const [{ value: authCount }] = await db
+        .select({ value: count() })
+        .from(usersTable)
+        .where(eq(usersTable.role, "authority"));
+      if (Number(authCount) >= MAX_FREE_AUTHORITY_SLOTS) {
+        res.status(400).json({ error: "Authority slots are full. An admin invite code is required.", requiresInviteCode: true });
+        return;
+      }
+    }
+  }
+
+  const [user] = await db.insert(usersTable).values({
+    name,
+    email,
+    passwordHash: null,
+    phone: null,
+    role: requestedRole,
+    isVerified: true,
+    isApproved: true,
+    profileImageUrl: picture,
+  }).returning();
+
+  const accessToken = generateAccessToken(user.id, user.role);
+  const refreshToken = generateRefreshToken(user.id);
+  await createSession(user.id, refreshToken, ip, ua);
+  await logAudit("register", user.id, ip, ua, { role: user.role, method: "google" });
+  await db.update(usersTable).set({ lastLoginAt: new Date(), loginCount: 1 }).where(eq(usersTable.id, user.id));
+
+  setRefreshCookie(res, refreshToken);
+  res.status(201).json({ user: serializeUser(user), token: accessToken });
 });
 
 router.post("/auth/sync", async (req, res): Promise<void> => {

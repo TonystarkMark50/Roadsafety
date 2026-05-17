@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { Shield, AlertCircle, Eye, EyeOff, Mail, Lock, User, Phone, Key, ArrowRight, CheckCircle2 } from "lucide-react";
-const LOGO_URL = "/logo.svg";
+import GoogleSignIn from "@/components/GoogleSignIn";
 
 const ROLE_OPTIONS = [
   { value: "citizen", label: "Citizen", desc: "Report road hazards, track complaints", color: "#3b82f6" },
@@ -59,7 +59,7 @@ export default function Register() {
       setAuth(data.token, data.user);
       setLocation("/dashboard");
     } catch {
-      setError("Network error. Please try again.");
+      setError("Unable to reach the server. Please check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -142,6 +142,39 @@ export default function Register() {
             </div>
           </div>
 
+          {/* Invite code for authority */}
+          {needsInviteCode && (
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ fontSize: 13, fontWeight: 500, color: "#06b6d4", display: "block", marginBottom: 6 }}>
+                Authority Invite Code *
+              </label>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderRadius: 10, background: "rgba(6,182,212,0.06)", border: "1px solid rgba(6,182,212,0.2)" }}>
+                <Key style={{ width: 15, height: 15, color: "#06b6d4", flexShrink: 0 }} />
+                <input
+                  type="text"
+                  placeholder="ROAD_AUTH_2026"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                  style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "#06b6d4", fontSize: 14, fontFamily: "monospace", letterSpacing: "0.05em" }}
+                />
+              </div>
+              <p style={{ fontSize: 11, color: "#475569", marginTop: 5 }}>
+                Contact admin for your invite code. First {4} authority slots may be filled without a code.
+              </p>
+            </div>
+          )}
+
+          {/* Google Sign-Up */}
+          <div style={{ marginBottom: 16 }}>
+            <GoogleSignIn role={role} inviteCode={inviteCode || undefined} onError={setError} text="signup_with" />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+            <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+            <span style={{ fontSize: 12, color: "#334155" }}>or sign up with email</span>
+            <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+          </div>
+
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {/* Full Name */}
             <div>
@@ -213,29 +246,6 @@ export default function Register() {
                 </button>
               </div>
             </div>
-
-            {/* Invite code for authority */}
-            {needsInviteCode && (
-              <div>
-                <label style={{ fontSize: 13, fontWeight: 500, color: "#06b6d4", display: "block", marginBottom: 6 }}>
-                  Authority Invite Code *
-                </label>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderRadius: 10, background: "rgba(6,182,212,0.06)", border: "1px solid rgba(6,182,212,0.2)" }}>
-                  <Key style={{ width: 15, height: 15, color: "#06b6d4", flexShrink: 0 }} />
-                  <input
-                    type="text"
-                    placeholder="ROAD_AUTH_2026"
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                    disabled={loading}
-                    style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "#06b6d4", fontSize: 14, fontFamily: "monospace", letterSpacing: "0.05em" }}
-                  />
-                </div>
-                <p style={{ fontSize: 11, color: "#475569", marginTop: 5 }}>
-                  Contact admin for your invite code. First {4} authority slots may be filled without a code.
-                </p>
-              </div>
-            )}
 
             <button
               type="submit"
