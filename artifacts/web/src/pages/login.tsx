@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { Shield, AlertCircle, Eye, EyeOff, Mail, Lock, Zap, ArrowRight, Users } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Mail, Lock, Zap, ArrowRight, Users } from "lucide-react";
 
 export default function Login() {
   const { setAuth } = useAuth();
@@ -79,14 +79,7 @@ export default function Login() {
 
         <div style={{ padding: "32px 36px", position: "relative" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{
-              width: 40, height: 40, borderRadius: 12,
-              background: "linear-gradient(135deg, #3b82f6, #1d4ed8)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              boxShadow: "0 6px 20px rgba(59,130,246,0.4)",
-            }}>
-              <Shield style={{ width: 20, height: 20, color: "#fff" }} />
-            </div>
+            <img src="/logo.svg" alt="RoadSoS AI" style={{ width: 48, height: 48, filter: "drop-shadow(0 4px 14px rgba(75,168,247,0.55))" }} />
             <div>
               <div style={{ fontWeight: 800, fontSize: 18, color: "#f1f5f9", letterSpacing: "-0.02em" }}>RoadSoS AI</div>
               <div style={{ fontSize: 11, color: "rgba(148,163,184,0.6)" }}>Civic Safety Platform</div>
@@ -147,13 +140,7 @@ export default function Login() {
         <div style={{ width: "100%", maxWidth: 400 }}>
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
-            <div style={{
-              width: 36, height: 36, borderRadius: 10,
-              background: "linear-gradient(135deg, #3b82f6, #1d4ed8)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-            }}>
-              <Shield style={{ width: 18, height: 18, color: "#fff" }} />
-            </div>
+            <img src="/logo.svg" alt="RoadSoS AI" style={{ width: 40, height: 40, filter: "drop-shadow(0 3px 10px rgba(75,168,247,0.5))" }} />
             <span style={{ fontWeight: 800, fontSize: 18, color: "#f1f5f9" }}>RoadSoS AI</span>
           </div>
 

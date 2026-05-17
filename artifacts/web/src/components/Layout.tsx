@@ -135,14 +135,7 @@ function DrawerMenu({
         <div style={{ padding: "20px 20px 16px", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{
-                width: 36, height: 36, borderRadius: 10,
-                background: "linear-gradient(135deg, #3b82f6, #1d4ed8)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                boxShadow: "0 4px 12px rgba(59,130,246,0.4)",
-              }}>
-                <Shield style={{ width: 18, height: 18, color: "#fff" }} />
-              </div>
+              <img src="/logo.svg" alt="RoadSoS AI" style={{ width: 36, height: 36, filter: "drop-shadow(0 3px 10px rgba(75,168,247,0.45))" }} />
               <div>
                 <div style={{ fontWeight: 700, fontSize: 15, color: "#f1f5f9", letterSpacing: "-0.01em" }}>RoadSoS AI</div>
                 <div style={{ fontSize: 10, color: "rgba(148,163,184,0.7)", marginTop: 1 }}>Smart Safety Platform</div>
@@ -358,14 +351,7 @@ function DesktopSidebar({
 
       <div style={{ padding: "18px 16px 14px", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{
-            width: 34, height: 34, borderRadius: 10,
-            background: "linear-gradient(135deg, #3b82f6, #1d4ed8)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            boxShadow: "0 4px 12px rgba(59,130,246,0.35)",
-          }}>
-            <Shield style={{ width: 17, height: 17, color: "#fff" }} />
-          </div>
+          <img src="/logo.svg" alt="RoadSoS AI" style={{ width: 34, height: 34, filter: "drop-shadow(0 3px 10px rgba(75,168,247,0.45))" }} />
           <div>
             <div style={{ fontWeight: 700, fontSize: 14, color: "#f1f5f9" }}>RoadSoS AI</div>
             <div style={{ fontSize: 10, color: "rgba(148,163,184,0.6)" }}>Smart Safety Platform</div>

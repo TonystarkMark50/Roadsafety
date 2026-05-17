@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { Shield, AlertCircle, Eye, EyeOff, Mail, Lock, User, Phone, Key, ArrowRight, CheckCircle2 } from "lucide-react";
+const LOGO_URL = "/logo.svg";
 
 const ROLE_OPTIONS = [
   { value: "citizen", label: "Citizen", desc: "Report road hazards, track complaints", color: "#3b82f6" },
@@ -69,14 +70,11 @@ export default function Register() {
       <div style={{ width: "100%", maxWidth: 480 }}>
         {/* Header */}
         <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <div style={{
-            display: "inline-flex", alignItems: "center", justifyContent: "center",
-            width: 52, height: 52, borderRadius: 16, marginBottom: 16,
-            background: "linear-gradient(135deg, #3b82f6, #1d4ed8)",
-            boxShadow: "0 8px 24px rgba(59,130,246,0.35)",
-          }}>
-            <Shield style={{ width: 26, height: 26, color: "#fff" }} />
-          </div>
+          <img
+            src="/logo.svg"
+            alt="RoadSoS AI"
+            style={{ width: 72, height: 72, marginBottom: 16, filter: "drop-shadow(0 6px 20px rgba(75,168,247,0.5))" }}
+          />
           <h1 style={{ fontSize: 28, fontWeight: 800, color: "#f1f5f9", letterSpacing: "-0.02em", marginBottom: 4 }}>
             Join RoadSoS AI
           </h1>
