@@ -40,6 +40,7 @@ import type {
   OpenaiError,
   OpenaiMessage,
   OpenaiMessageInput,
+  PanicCheckResponse,
   RegisterInput,
   Report,
   ReportInput,
@@ -48,6 +49,7 @@ import type {
   RoadSegment,
   SOSInput,
   SOSResponse,
+  TimelineEntry,
   TrendPoint,
   User
 } from './api.schemas';
@@ -803,6 +805,230 @@ export const useUpvoteReport = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getUpvoteReportMutationOptions(options));
     }
+
+export const getDownvoteReportUrl = (id: number,) => {
+
+
+
+
+  return `/api/reports/${id}/downvote`
+}
+
+/**
+ * @summary Downvote (dispute) a report
+ */
+export const downvoteReport = async (id: number, options?: RequestInit): Promise<Report> => {
+
+  return customFetch<Report>(getDownvoteReportUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getDownvoteReportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downvoteReport>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof downvoteReport>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['downvoteReport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof downvoteReport>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  downvoteReport(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DownvoteReportMutationResult = NonNullable<Awaited<ReturnType<typeof downvoteReport>>>
+
+    export type DownvoteReportMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Downvote (dispute) a report
+ */
+export const useDownvoteReport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downvoteReport>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof downvoteReport>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDownvoteReportMutationOptions(options));
+    }
+
+export const getGetReportTimelineUrl = (id: number,) => {
+
+
+
+
+  return `/api/reports/${id}/timeline`
+}
+
+/**
+ * @summary Get status timeline for a report
+ */
+export const getReportTimeline = async (id: number, options?: RequestInit): Promise<TimelineEntry[]> => {
+
+  return customFetch<TimelineEntry[]>(getGetReportTimelineUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReportTimelineQueryKey = (id: number,) => {
+    return [
+    `/api/reports/${id}/timeline`
+    ] as const;
+    }
+
+
+export const getGetReportTimelineQueryOptions = <TData = Awaited<ReturnType<typeof getReportTimeline>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReportTimeline>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReportTimelineQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReportTimeline>>> = ({ signal }) => getReportTimeline(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReportTimeline>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetReportTimelineQueryResult = NonNullable<Awaited<ReturnType<typeof getReportTimeline>>>
+export type GetReportTimelineQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get status timeline for a report
+ */
+
+export function useGetReportTimeline<TData = Awaited<ReturnType<typeof getReportTimeline>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReportTimeline>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetReportTimelineQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetPanicCheckUrl = (id: number,) => {
+
+
+
+
+  return `/api/reports/${id}/panic-check`
+}
+
+/**
+ * @summary Check if emergency panic mode should activate (3+ accidents nearby)
+ */
+export const getPanicCheck = async (id: number, options?: RequestInit): Promise<PanicCheckResponse> => {
+
+  return customFetch<PanicCheckResponse>(getGetPanicCheckUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPanicCheckQueryKey = (id: number,) => {
+    return [
+    `/api/reports/${id}/panic-check`
+    ] as const;
+    }
+
+
+export const getGetPanicCheckQueryOptions = <TData = Awaited<ReturnType<typeof getPanicCheck>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPanicCheck>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPanicCheckQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPanicCheck>>> = ({ signal }) => getPanicCheck(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPanicCheck>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPanicCheckQueryResult = NonNullable<Awaited<ReturnType<typeof getPanicCheck>>>
+export type GetPanicCheckQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Check if emergency panic mode should activate (3+ accidents nearby)
+ */
+
+export function useGetPanicCheck<TData = Awaited<ReturnType<typeof getPanicCheck>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPanicCheck>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPanicCheckQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getGetMyReportsUrl = () => {
 

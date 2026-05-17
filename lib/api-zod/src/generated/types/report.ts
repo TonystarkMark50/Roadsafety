@@ -21,6 +21,7 @@ export interface Report {
   address: string;
   severity: ReportSeverity;
   upvotes: number;
+  downvotes: number;
   /** @nullable */
   imageUrl?: string | null;
   /** @nullable */

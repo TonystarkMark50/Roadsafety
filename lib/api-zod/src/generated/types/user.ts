@@ -16,5 +16,8 @@ export interface User {
   role: UserRole;
   isVerified?: boolean;
   reportsCount?: number;
+  civicScore?: number;
+  /** @nullable */
+  profileImageUrl?: string | null;
   createdAt: Date;
 }

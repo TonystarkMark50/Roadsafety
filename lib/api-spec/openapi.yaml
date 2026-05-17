@@ -225,6 +225,65 @@ paths:
               schema:
                 $ref: "#/components/schemas/Report"
 
+  /reports/{id}/downvote:
+    post:
+      operationId: downvoteReport
+      tags: [reports]
+      summary: Downvote (dispute) a report
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Downvoted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+
+  /reports/{id}/timeline:
+    get:
+      operationId: getReportTimeline
+      tags: [reports]
+      summary: Get status timeline for a report
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Timeline entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TimelineEntry"
+
+  /reports/{id}/panic-check:
+    get:
+      operationId: getPanicCheck
+      tags: [reports]
+      summary: Check if emergency panic mode should activate (3+ accidents nearby)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Panic mode status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PanicCheckResponse"
+
   /reports/my:
     get:
       operationId: getMyReports
@@ -652,6 +711,10 @@ components:
           type: boolean
         reportsCount:
           type: integer
+        civicScore:
+          type: integer
+        profileImageUrl:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time
@@ -694,7 +757,7 @@ components:
 
     Report:
       type: object
-      required: [id, ticketId, title, category, description, status, latitude, longitude, address, severity, upvotes, createdAt]
+      required: [id, ticketId, title, category, description, status, latitude, longitude, address, severity, upvotes, downvotes, createdAt]
       properties:
         id:
           type: integer
@@ -720,6 +783,8 @@ components:
           type: string
           enum: [low, medium, high, critical]
         upvotes:
+          type: integer
+        downvotes:
           type: integer
         imageUrl:
           type: ["string", "null"]
@@ -1037,6 +1102,37 @@ components:
           type: string
       required:
         - error
+
+    TimelineEntry:
+      type: object
+      required: [id, reportId, status, createdAt]
+      properties:
+        id:
+          type: integer
+        reportId:
+          type: integer
+        status:
+          type: string
+        note:
+          type: ["string", "null"]
+        authorName:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    PanicCheckResponse:
+      type: object
+      required: [panicMode, count]
+      properties:
+        panicMode:
+          type: boolean
+        count:
+          type: integer
+        reports:
+          type: array
+          items:
+            $ref: "#/components/schemas/Report"
 
     # NOTIFICATION SCHEMAS
     Notification:

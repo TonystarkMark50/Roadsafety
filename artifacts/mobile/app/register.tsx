@@ -1,6 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
 import * as AuthSession from "expo-auth-session";
-import { useSSO, useSignUp } from "@clerk/expo";
+import { useSSO, useSignUp, useClerk } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -36,7 +36,8 @@ export default function RegisterScreen() {
   useWarmUpBrowser();
 
   const { startSSOFlow } = useSSO();
-  const { signUp, setActive, fetchStatus } = useSignUp();
+  const { signUp, fetchStatus } = useSignUp();
+  const { setActive } = useClerk();
 
   const [step, setStep] = useState<"form" | "verify">("form");
   const [email, setEmail] = useState("");
@@ -46,7 +47,7 @@ export default function RegisterScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const busy = loading || fetchStatus === "loading";
+  const busy = loading || fetchStatus === "fetching";
 
   const handleGoogleSignUp = useCallback(async () => {
     setError("");
@@ -86,7 +87,7 @@ export default function RegisterScreen() {
         emailAddress: email.trim(),
         password,
       });
-      await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+      await (signUp as any).prepareEmailAddressVerification({ strategy: "email_code" });
       setStep("verify");
     } catch (e: unknown) {
       const clerkErr = e as { errors?: { message?: string }[] };
@@ -109,7 +110,7 @@ export default function RegisterScreen() {
     setError("");
     setLoading(true);
     try {
-      const result = await signUp.attemptEmailAddressVerification({ code: code.trim() });
+      const result = await (signUp as any).attemptEmailAddressVerification({ code: code.trim() });
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -134,7 +135,7 @@ export default function RegisterScreen() {
     setError("");
     setLoading(true);
     try {
-      await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+      await (signUp as any).prepareEmailAddressVerification({ strategy: "email_code" });
     } catch {
       setError("Failed to resend code. Please try again.");
     } finally {

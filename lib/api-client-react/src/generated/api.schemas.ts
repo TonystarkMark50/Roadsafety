@@ -58,6 +58,9 @@ export interface User {
   role: UserRole;
   isVerified?: boolean;
   reportsCount?: number;
+  civicScore?: number;
+  /** @nullable */
+  profileImageUrl?: string | null;
   createdAt: string;
 }
 
@@ -169,6 +172,7 @@ export interface Report {
   address: string;
   severity: ReportSeverity;
   upvotes: number;
+  downvotes: number;
   /** @nullable */
   imageUrl?: string | null;
   /** @nullable */
@@ -374,6 +378,23 @@ export interface OpenaiConversationWithMessages {
 
 export interface OpenaiError {
   error: string;
+}
+
+export interface TimelineEntry {
+  id: number;
+  reportId: number;
+  status: string;
+  /** @nullable */
+  note?: string | null;
+  /** @nullable */
+  authorName?: string | null;
+  createdAt: string;
+}
+
+export interface PanicCheckResponse {
+  panicMode: boolean;
+  count: number;
+  reports?: Report[];
 }
 
 export type NotificationType = typeof NotificationType[keyof typeof NotificationType];

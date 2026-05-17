@@ -12,6 +12,8 @@ export const usersTable = pgTable("users", {
   role: text("role").notNull().default("citizen"),
   isVerified: boolean("is_verified").notNull().default(false),
   reportsCount: integer("reports_count").notNull().default(0),
+  civicScore: integer("civic_score").notNull().default(0),
+  profileImageUrl: text("profile_image_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

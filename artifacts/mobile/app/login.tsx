@@ -1,6 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
 import * as AuthSession from "expo-auth-session";
-import { useSSO, useSignIn } from "@clerk/expo";
+import { useSSO, useSignIn, useClerk } from "@clerk/expo";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useState } from "react";
@@ -36,7 +36,8 @@ export default function LoginScreen() {
   useWarmUpBrowser();
 
   const { startSSOFlow } = useSSO();
-  const { signIn, setActive, fetchStatus } = useSignIn();
+  const { signIn, fetchStatus } = useSignIn();
+  const { setActive } = useClerk();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,8 +58,10 @@ export default function LoginScreen() {
         identifier: email.trim(),
         password,
       });
-      if (result.status === "complete") {
-        await setActive({ session: result.createdSessionId });
+      const status = (result as any).status;
+      const sessionId = (result as any).createdSessionId;
+      if (status === "complete" && sessionId) {
+        await setActive({ session: sessionId });
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace("/(tabs)");
       } else {
@@ -98,7 +101,7 @@ export default function LoginScreen() {
     }
   }, [startSSOFlow]);
 
-  const busy = loading || fetchStatus === "loading";
+  const busy = loading || fetchStatus === "fetching";
 
   return (
     <KeyboardAvoidingView

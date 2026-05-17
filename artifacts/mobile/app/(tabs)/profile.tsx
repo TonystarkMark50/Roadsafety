@@ -49,8 +49,8 @@ export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
 
-  const { data: me } = useGetMe({ query: { enabled: !!user } });
-  const { data: myReports } = useGetMyReports({ query: { enabled: !!user } });
+  const { data: me } = useGetMe();
+  const { data: myReports } = useGetMyReports();
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const profile = me ?? user;
@@ -138,6 +138,34 @@ export default function ProfileScreen() {
           </View>
         ))}
       </View>
+
+      {/* Civic Score card */}
+      {(() => {
+        const score = (me as any)?.civicScore ?? 0;
+        const level = score >= 200 ? { label: "Champion", color: "#f59e0b", icon: "award" as const } :
+                      score >= 100 ? { label: "Contributor", color: "#3b82f6", icon: "star" as const } :
+                      score >= 30  ? { label: "Active", color: "#22c55e", icon: "trending-up" as const } :
+                                     { label: "Newcomer", color: "#94a3b8", icon: "user" as const };
+        return (
+          <View style={[styles.civicCard, { backgroundColor: level.color + "12", borderColor: level.color + "40" }]}>
+            <View style={[styles.civicIconWrap, { backgroundColor: level.color + "20" }]}>
+              <Feather name={level.icon} size={22} color={level.color} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={styles.civicTop}>
+                <Text style={[styles.civicTitle, { color: colors.foreground }]}>Civic Score</Text>
+                <View style={[styles.civicBadge, { backgroundColor: level.color + "20" }]}>
+                  <Text style={[styles.civicBadgeText, { color: level.color }]}>{level.label}</Text>
+                </View>
+              </View>
+              <Text style={[styles.civicScore, { color: level.color }]}>{score} pts</Text>
+              <Text style={[styles.civicSub, { color: colors.mutedForeground }]}>
+                +10 per report · +20 when resolved · −5 for spam
+              </Text>
+            </View>
+          </View>
+        );
+      })()}
 
       {/* Appearance / Theme toggle */}
       <View style={[styles.themeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -399,6 +427,52 @@ const styles = StyleSheet.create({
   menuDivider: {
     height: 1,
     marginLeft: 58,
+  },
+  civicCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 14,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  civicIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  civicTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 2,
+  },
+  civicTitle: {
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+    flex: 1,
+  },
+  civicBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+  },
+  civicBadgeText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
+  civicScore: {
+    fontSize: 26,
+    fontFamily: "Inter_700Bold",
+    lineHeight: 30,
+  },
+  civicSub: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 16,
+    marginTop: 2,
   },
   sectionTitle: {
     fontSize: 17,

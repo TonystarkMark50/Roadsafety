@@ -51,6 +51,8 @@ export const LoginResponse = zod.object({
   "role": zod.enum(['citizen', 'admin', 'authority', 'emergency']),
   "isVerified": zod.boolean().optional(),
   "reportsCount": zod.number().optional(),
+  "civicScore": zod.number().optional(),
+  "profileImageUrl": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 }),
   "token": zod.string()
@@ -68,6 +70,8 @@ export const GetMeResponse = zod.object({
   "role": zod.enum(['citizen', 'admin', 'authority', 'emergency']),
   "isVerified": zod.boolean().optional(),
   "reportsCount": zod.number().optional(),
+  "civicScore": zod.number().optional(),
+  "profileImageUrl": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
 
@@ -103,6 +107,7 @@ export const ListReportsResponse = zod.object({
   "address": zod.string(),
   "severity": zod.enum(['low', 'medium', 'high', 'critical']),
   "upvotes": zod.number(),
+  "downvotes": zod.number(),
   "imageUrl": zod.string().nullish(),
   "assignedTo": zod.string().nullish(),
   "adminNote": zod.string().nullish(),
@@ -156,6 +161,7 @@ export const GetReportResponse = zod.object({
   "address": zod.string(),
   "severity": zod.enum(['low', 'medium', 'high', 'critical']),
   "upvotes": zod.number(),
+  "downvotes": zod.number(),
   "imageUrl": zod.string().nullish(),
   "assignedTo": zod.string().nullish(),
   "adminNote": zod.string().nullish(),
@@ -192,6 +198,7 @@ export const UpdateReportResponse = zod.object({
   "address": zod.string(),
   "severity": zod.enum(['low', 'medium', 'high', 'critical']),
   "upvotes": zod.number(),
+  "downvotes": zod.number(),
   "imageUrl": zod.string().nullish(),
   "assignedTo": zod.string().nullish(),
   "adminNote": zod.string().nullish(),
@@ -222,6 +229,7 @@ export const UpvoteReportResponse = zod.object({
   "address": zod.string(),
   "severity": zod.enum(['low', 'medium', 'high', 'critical']),
   "upvotes": zod.number(),
+  "downvotes": zod.number(),
   "imageUrl": zod.string().nullish(),
   "assignedTo": zod.string().nullish(),
   "adminNote": zod.string().nullish(),
@@ -230,6 +238,90 @@ export const UpvoteReportResponse = zod.object({
   "resolvedAt": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date().optional()
+})
+
+
+/**
+ * @summary Downvote (dispute) a report
+ */
+export const DownvoteReportParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DownvoteReportResponse = zod.object({
+  "id": zod.number(),
+  "ticketId": zod.string(),
+  "title": zod.string(),
+  "category": zod.enum(['pothole', 'road_damage', 'accident', 'waterlogging', 'signal_failure', 'illegal_parking', 'congestion', 'other']),
+  "description": zod.string(),
+  "status": zod.enum(['submitted', 'under_review', 'assigned', 'in_progress', 'resolved']),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "address": zod.string(),
+  "severity": zod.enum(['low', 'medium', 'high', 'critical']),
+  "upvotes": zod.number(),
+  "downvotes": zod.number(),
+  "imageUrl": zod.string().nullish(),
+  "assignedTo": zod.string().nullish(),
+  "adminNote": zod.string().nullish(),
+  "userId": zod.number().nullish(),
+  "userName": zod.string().nullish(),
+  "resolvedAt": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date().optional()
+})
+
+
+/**
+ * @summary Get status timeline for a report
+ */
+export const GetReportTimelineParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetReportTimelineResponseItem = zod.object({
+  "id": zod.number(),
+  "reportId": zod.number(),
+  "status": zod.string(),
+  "note": zod.string().nullish(),
+  "authorName": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+export const GetReportTimelineResponse = zod.array(GetReportTimelineResponseItem)
+
+
+/**
+ * @summary Check if emergency panic mode should activate (3+ accidents nearby)
+ */
+export const GetPanicCheckParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetPanicCheckResponse = zod.object({
+  "panicMode": zod.boolean(),
+  "count": zod.number(),
+  "reports": zod.array(zod.object({
+  "id": zod.number(),
+  "ticketId": zod.string(),
+  "title": zod.string(),
+  "category": zod.enum(['pothole', 'road_damage', 'accident', 'waterlogging', 'signal_failure', 'illegal_parking', 'congestion', 'other']),
+  "description": zod.string(),
+  "status": zod.enum(['submitted', 'under_review', 'assigned', 'in_progress', 'resolved']),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "address": zod.string(),
+  "severity": zod.enum(['low', 'medium', 'high', 'critical']),
+  "upvotes": zod.number(),
+  "downvotes": zod.number(),
+  "imageUrl": zod.string().nullish(),
+  "assignedTo": zod.string().nullish(),
+  "adminNote": zod.string().nullish(),
+  "userId": zod.number().nullish(),
+  "userName": zod.string().nullish(),
+  "resolvedAt": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date().optional()
+})).optional()
 })
 
 
@@ -248,6 +340,7 @@ export const GetMyReportsResponseItem = zod.object({
   "address": zod.string(),
   "severity": zod.enum(['low', 'medium', 'high', 'critical']),
   "upvotes": zod.number(),
+  "downvotes": zod.number(),
   "imageUrl": zod.string().nullish(),
   "assignedTo": zod.string().nullish(),
   "adminNote": zod.string().nullish(),

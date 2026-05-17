@@ -1,0 +1,198 @@
+Authority Management
+
+18. Profile Image Upload
+
+Use:
+
+✅ Firebase Storage
+
+Simple workflow:
+
+Upload image
+↓
+store in Firebase Storage
+↓
+save URL in Firestore
+↓
+display profile pic
+
+19. Complaint Assignment System
+
+When user reports:
+
+AI detects location
+↓
+detect authority zone
+↓
+auto assign authority
+
+Authority gets:
+
+notification
+dashboard alert
+issue priority
+
+20. Resolution Verification
+
+Authority uploads:
+
+before/after image
+completion proof
+notes
+
+User can:
+
+Accept Resolution
+OR
+Reopen Complaint
+
+This is HUGE.
+
+21. Fake Report Detection
+
+VERY IMPORTANT.
+
+Add:
+
+AI Spam Detection
+
+Detect:
+
+duplicate images
+fake GPS
+abusive content
+
+22. Citizen Reputation System
+
+Add:
+
+Civic Score
+
+Users gain points for:
+
+valid reports
+verified issues
+helping authorities
+
+Lose points for:
+
+fake reports
+spam
+
+23.Issue Voting System
+
+Nearby citizens can:
+👍 confirm issue
+👎 reject issue
+
+This helps:
+
+prioritize real problems
+reduce spam
+
+24.Geo-Fencing Authority Zones
+
+Each authority controls:
+
+specific district
+specific road zone
+specific ward
+
+Map automatically filters complaints.
+
+25.Real-Time Notifications
+
+Use:
+
+Firebase Cloud Messaging
+
+Notifications:
+
+complaint assigned
+complaint resolved
+emergency nearby
+authority response
+
+26.Department-Wise Filtering
+
+Authorities can filter:
+
+potholes
+accidents
+drainage
+traffic
+
+27.Emergency Panic Mode
+
+If:
+
+3+ accident reports in same area
+
+System:
+
+alerts nearby users
+alerts authority
+highlights road red
+
+28.AI Severity Heatmap
+
+Roads become:
+
+green → safe
+red → dangerous
+
+This can become:
+
+Road Risk Intelligence System
+
+VERY startup-worthy.
+
+29.Timeline Tracking
+
+Every complaint shows:
+
+Submitted
+Reviewed
+Assigned
+In Progress
+Resolved
+Verified
+
+Like:
+
+Swiggy
+Uber
+Zomato
+
+30.Add “Community Watch”
+
+Users near area become:
+
+Local Monitors
+
+They can:
+
+verify repairs
+upload updates
+monitor issue status
+
+BEST DATABASE STRUCTURE
+Users Collection
+{
+  "role": "user",
+  "name": "John",
+  "photo": "url",
+  "verified": true
+}
+Authorities Collection
+{
+  "department": "Road Maintenance",
+  "zone": "Chennai South",
+  "authorityId": "AUTH102"
+}
+Complaints Collection
+{
+  "status": "In Progress",
+  "severity": "High",
+  "assignedAuthority": "AUTH102"
+}

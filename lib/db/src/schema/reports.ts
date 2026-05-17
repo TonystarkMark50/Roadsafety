@@ -14,6 +14,7 @@ export const reportsTable = pgTable("reports", {
   address: text("address").notNull(),
   severity: text("severity").notNull().default("medium"),
   upvotes: integer("upvotes").notNull().default(0),
+  downvotes: integer("downvotes").notNull().default(0),
   imageUrl: text("image_url"),
   assignedTo: text("assigned_to"),
   adminNote: text("admin_note"),

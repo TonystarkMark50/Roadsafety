@@ -6,6 +6,21 @@ import { hashPassword, generateToken, authMiddleware } from "../lib/auth";
 
 const router = Router();
 
+function serializeUser(user: typeof usersTable.$inferSelect) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    isVerified: user.isVerified,
+    reportsCount: user.reportsCount,
+    civicScore: user.civicScore,
+    profileImageUrl: user.profileImageUrl ?? null,
+    createdAt: user.createdAt,
+  };
+}
+
 router.post("/auth/register", async (req, res): Promise<void> => {
   const { name, email, password, role, phone } = req.body;
   if (!name || !email || !password || !role) {
@@ -30,19 +45,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     role,
   }).returning();
   const token = generateToken(user.id);
-  res.status(201).json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role,
-      isVerified: user.isVerified,
-      reportsCount: user.reportsCount,
-      createdAt: user.createdAt,
-    },
-    token,
-  });
+  res.status(201).json({ user: serializeUser(user), token });
 });
 
 router.post("/auth/login", async (req, res): Promise<void> => {
@@ -57,19 +60,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
   const token = generateToken(user.id);
-  res.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role,
-      isVerified: user.isVerified,
-      reportsCount: user.reportsCount,
-      createdAt: user.createdAt,
-    },
-    token,
-  });
+  res.json({ user: serializeUser(user), token });
 });
 
 router.post("/auth/sync", async (req, res): Promise<void> => {
@@ -87,16 +78,7 @@ router.post("/auth/sync", async (req, res): Promise<void> => {
 
   const [existingByClerk] = await db.select().from(usersTable).where(eq(usersTable.clerkId, auth.userId));
   if (existingByClerk) {
-    res.json({
-      id: existingByClerk.id,
-      name: existingByClerk.name,
-      email: existingByClerk.email,
-      phone: existingByClerk.phone,
-      role: existingByClerk.role,
-      isVerified: existingByClerk.isVerified,
-      reportsCount: existingByClerk.reportsCount,
-      createdAt: existingByClerk.createdAt,
-    });
+    res.json(serializeUser(existingByClerk));
     return;
   }
 
@@ -106,16 +88,7 @@ router.post("/auth/sync", async (req, res): Promise<void> => {
       .set({ clerkId: auth.userId, isVerified: true })
       .where(eq(usersTable.id, existingByEmail.id))
       .returning();
-    res.json({
-      id: updated.id,
-      name: updated.name,
-      email: updated.email,
-      phone: updated.phone,
-      role: updated.role,
-      isVerified: updated.isVerified,
-      reportsCount: updated.reportsCount,
-      createdAt: updated.createdAt,
-    });
+    res.json(serializeUser(updated));
     return;
   }
 
@@ -129,30 +102,12 @@ router.post("/auth/sync", async (req, res): Promise<void> => {
     isVerified: true,
   }).returning();
 
-  res.status(201).json({
-    id: newUser.id,
-    name: newUser.name,
-    email: newUser.email,
-    phone: newUser.phone,
-    role: newUser.role,
-    isVerified: newUser.isVerified,
-    reportsCount: newUser.reportsCount,
-    createdAt: newUser.createdAt,
-  });
+  res.status(201).json(serializeUser(newUser));
 });
 
 router.get("/auth/me", authMiddleware as any, async (req, res): Promise<void> => {
   const user = (req as any).user;
-  res.json({
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    phone: user.phone,
-    role: user.role,
-    isVerified: user.isVerified,
-    reportsCount: user.reportsCount,
-    createdAt: user.createdAt,
-  });
+  res.json(serializeUser(user));
 });
 
 router.post("/auth/logout", async (_req, res): Promise<void> => {

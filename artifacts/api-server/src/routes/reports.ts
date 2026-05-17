@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, reportsTable, activityTable, notificationsTable, usersTable } from "@workspace/db";
+import { db, reportsTable, activityTable, notificationsTable, usersTable, reportTimelineTable } from "@workspace/db";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { authMiddleware, optionalAuth } from "../lib/auth";
 
@@ -11,6 +11,10 @@ function generateTicketId(): string {
   return `${prefix}-${num}`;
 }
 
+async function addTimeline(reportId: number, status: string, note?: string, authorName?: string) {
+  await db.insert(reportTimelineTable).values({ reportId, status, note: note ?? null, authorName: authorName ?? null });
+}
+
 router.get("/reports", async (req, res): Promise<void> => {
   const { status, category, page = "1", limit = "20" } = req.query as Record<string, string>;
   const pageNum = parseInt(page, 10);
@@ -19,7 +23,7 @@ router.get("/reports", async (req, res): Promise<void> => {
 
   const conditions: any[] = [];
   if (status && status !== "all") conditions.push(eq(reportsTable.status, status));
-  if (category) conditions.push(eq(reportsTable.category, category));
+  if (category && category !== "all") conditions.push(eq(reportsTable.category, category));
 
   const baseQuery = db.select().from(reportsTable);
   const query = conditions.length > 0 ? baseQuery.where(and(...conditions)) : baseQuery;
@@ -52,8 +56,14 @@ router.post("/reports", optionalAuth as any, async (req, res): Promise<void> => 
     userName: user?.name ?? "Anonymous",
   }).returning();
 
+  await addTimeline(report.id, "submitted", "Report submitted by citizen", user?.name ?? "Anonymous");
+
   if (user) {
-    await db.update(usersTable).set({ reportsCount: sql`${usersTable.reportsCount} + 1` }).where(eq(usersTable.id, user.id));
+    await db.update(usersTable).set({
+      reportsCount: sql`${usersTable.reportsCount} + 1`,
+      civicScore: sql`${usersTable.civicScore} + 10`,
+    }).where(eq(usersTable.id, user.id));
+
     await db.insert(notificationsTable).values({
       userId: user.id,
       title: "Report Submitted",
@@ -91,6 +101,17 @@ router.get("/reports/:id", async (req, res): Promise<void> => {
   res.json(report);
 });
 
+router.get("/reports/:id/timeline", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const entries = await db.select().from(reportTimelineTable)
+    .where(eq(reportTimelineTable.reportId, id))
+    .orderBy(reportTimelineTable.createdAt);
+  res.json(entries);
+});
+
 router.patch("/reports/:id", authMiddleware as any, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
@@ -106,20 +127,35 @@ router.patch("/reports/:id", authMiddleware as any, async (req, res): Promise<vo
   const [report] = await db.update(reportsTable).set(updates).where(eq(reportsTable.id, id)).returning();
   if (!report) { res.status(404).json({ error: "Report not found" }); return; }
 
-  if (status && report.userId) {
-    await db.insert(notificationsTable).values({
-      userId: report.userId,
-      title: "Report Status Updated",
-      message: `Your report "${report.title}" status changed to ${status.replace("_", " ")}`,
-      type: "report_update",
-      reportId: report.id,
-    });
-    if (status === "resolved") {
-      await db.insert(activityTable).values({
-        type: "report_resolved",
-        message: `Report "${report.title}" has been resolved`,
+  const reqUser = (req as any).user;
+  if (status) {
+    const STATUS_NOTES: Record<string, string> = {
+      under_review: "Report is being reviewed by authorities",
+      assigned: "Report assigned to a department",
+      in_progress: "Work has begun on this issue",
+      resolved: "Issue has been resolved",
+    };
+    await addTimeline(id, status, adminNote ?? STATUS_NOTES[status] ?? `Status updated to ${status}`, reqUser?.name);
+
+    if (report.userId) {
+      await db.insert(notificationsTable).values({
+        userId: report.userId,
+        title: "Report Status Updated",
+        message: `Your report "${report.title}" status changed to ${status.replace("_", " ")}`,
+        type: "report_update",
         reportId: report.id,
       });
+
+      if (status === "resolved") {
+        await db.update(usersTable)
+          .set({ civicScore: sql`${usersTable.civicScore} + 20` })
+          .where(eq(usersTable.id, report.userId));
+        await db.insert(activityTable).values({
+          type: "report_resolved",
+          message: `Report "${report.title}" has been resolved`,
+          reportId: report.id,
+        });
+      }
     }
   }
 
@@ -143,6 +179,39 @@ router.post("/reports/:id/upvote", async (req, res): Promise<void> => {
     reportId: report.id,
   });
   res.json(report);
+});
+
+router.post("/reports/:id/downvote", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const [report] = await db.update(reportsTable)
+    .set({ downvotes: sql`${reportsTable.downvotes} + 1` })
+    .where(eq(reportsTable.id, id))
+    .returning();
+  if (!report) { res.status(404).json({ error: "Report not found" }); return; }
+  res.json(report);
+});
+
+router.get("/reports/:id/panic-check", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const [report] = await db.select().from(reportsTable).where(eq(reportsTable.id, id));
+  if (!report) { res.status(404).json({ error: "Not found" }); return; }
+
+  const radius = 0.05;
+  const nearby = await db.select().from(reportsTable).where(
+    and(
+      eq(reportsTable.category, "accident"),
+      sql`${reportsTable.latitude} BETWEEN ${report.latitude - radius} AND ${report.latitude + radius}`,
+      sql`${reportsTable.longitude} BETWEEN ${report.longitude - radius} AND ${report.longitude + radius}`,
+    )
+  );
+
+  res.json({ panicMode: nearby.length >= 3, count: nearby.length, reports: nearby });
 });
 
 export default router;
