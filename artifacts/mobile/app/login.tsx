@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
+import GoogleButton from "@/components/GoogleButton";
 
 const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
@@ -55,28 +56,34 @@ export default function LoginScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/(tabs)");
     } catch {
-      setError("Network error. Please check your connection.");
+      setError("Unable to reach the server. Please check your connection.");
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleGuestLogin() {
+  async function handleGoogleSuccess(accessToken: string) {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_URL}/api/auth/guest`, { method: "POST" });
+      const res = await fetch(`${BASE_URL}/api/auth/google-mobile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken }),
+      });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Guest login failed.");
+        setError(data.error || "Google sign-in failed.");
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         return;
       }
       await login(data.user, data.token);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/(tabs)");
     } catch {
-      setError("Network error. Please check your connection.");
+      setError("Unable to reach the server. Please check your connection.");
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setLoading(false);
     }
@@ -119,6 +126,22 @@ export default function LoginScreen() {
               </Text>
             </View>
           ) : null}
+
+          {/* Google Sign-In */}
+          <GoogleButton
+            onSuccess={handleGoogleSuccess}
+            onError={setError}
+            label="Sign in with Google"
+            disabled={loading}
+          />
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+              or sign in with email
+            </Text>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          </View>
 
           <View style={styles.fields}>
             <View style={[styles.inputWrap, { backgroundColor: colors.muted, borderColor: colors.border }]}>
@@ -168,24 +191,6 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
-          <View style={styles.dividerRow}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>or</Text>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-          </View>
-
-          <TouchableOpacity
-            style={[styles.guestBtn, { borderColor: colors.border }, loading && styles.btnDisabled]}
-            onPress={handleGuestLogin}
-            disabled={loading}
-            activeOpacity={0.8}
-          >
-            <Feather name="user" size={16} color={colors.mutedForeground} />
-            <Text style={[styles.guestBtnText, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
-              Continue as Guest
-            </Text>
-          </TouchableOpacity>
-
           <View style={styles.row}>
             <Text style={[styles.rowText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
               Don't have an account?{" "}
@@ -233,11 +238,6 @@ const styles = StyleSheet.create({
   dividerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dividerLine: { flex: 1, height: 1 },
   dividerText: { fontSize: 11 },
-  guestBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 8, borderWidth: 1, borderRadius: 10, paddingVertical: 13,
-  },
-  guestBtnText: { fontSize: 14 },
   row: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
   rowText: { fontSize: 13 },
   link: { fontSize: 13 },

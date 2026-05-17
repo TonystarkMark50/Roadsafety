@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
+import GoogleButton from "@/components/GoogleButton";
 
 const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
@@ -43,7 +44,6 @@ export default function RegisterScreen() {
   const [error, setError] = useState("");
 
   const needsCode = role === "authority";
-  const busy = loading;
 
   async function handleSignUp() {
     if (!name.trim() || !email.trim() || !password.trim()) {
@@ -79,7 +79,37 @@ export default function RegisterScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/(tabs)");
     } catch {
-      setError("Network error. Please check your connection.");
+      setError("Unable to reach the server. Please check your connection.");
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogleSuccess(accessToken: string) {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch(`${BASE_URL}/api/auth/google-mobile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken,
+          role,
+          inviteCode: inviteCode.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Google sign-up failed.");
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
+      }
+      await login(data.user, data.token);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)");
+    } catch {
+      setError("Unable to reach the server. Please check your connection.");
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setLoading(false);
@@ -148,6 +178,38 @@ export default function RegisterScreen() {
             </View>
           </View>
 
+          {/* Authority invite code */}
+          {needsCode && (
+            <View style={[styles.inputWrap, { backgroundColor: colors.primary + "10", borderColor: colors.primary + "30" }]}>
+              <Feather name="key" size={16} color={colors.primary} />
+              <TextInput
+                style={[styles.input, { color: colors.primary, fontFamily: "Inter_400Regular", letterSpacing: 1 }]}
+                placeholder="Authority Invite Code"
+                placeholderTextColor={colors.primary + "60"}
+                value={inviteCode}
+                onChangeText={(t) => setInviteCode(t.toUpperCase())}
+                autoCapitalize="characters"
+                editable={!loading}
+              />
+            </View>
+          )}
+
+          {/* Google Sign-Up */}
+          <GoogleButton
+            onSuccess={handleGoogleSuccess}
+            onError={setError}
+            label="Sign up with Google"
+            disabled={loading}
+          />
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+            <Text style={[styles.dividerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+              or sign up with email
+            </Text>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          </View>
+
           <View style={styles.fields}>
             <View style={[styles.inputWrap, { backgroundColor: colors.muted, borderColor: colors.border }]}>
               <Feather name="user" size={16} color={colors.mutedForeground} />
@@ -157,7 +219,7 @@ export default function RegisterScreen() {
                 placeholderTextColor={colors.mutedForeground}
                 value={name}
                 onChangeText={setName}
-                editable={!busy}
+                editable={!loading}
               />
             </View>
 
@@ -172,7 +234,7 @@ export default function RegisterScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
-                editable={!busy}
+                editable={!loading}
               />
             </View>
 
@@ -185,7 +247,7 @@ export default function RegisterScreen() {
                 value={phone}
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
-                editable={!busy}
+                editable={!loading}
               />
             </View>
 
@@ -198,36 +260,21 @@ export default function RegisterScreen() {
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
-                editable={!busy}
+                editable={!loading}
               />
               <TouchableOpacity onPress={() => setShowPassword((v) => !v)}>
                 <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
               </TouchableOpacity>
             </View>
-
-            {needsCode && (
-              <View style={[styles.inputWrap, { backgroundColor: colors.primary + "10", borderColor: colors.primary + "30" }]}>
-                <Feather name="key" size={16} color={colors.primary} />
-                <TextInput
-                  style={[styles.input, { color: colors.primary, fontFamily: "Inter_400Regular", letterSpacing: 1 }]}
-                  placeholder="Authority Invite Code"
-                  placeholderTextColor={colors.primary + "60"}
-                  value={inviteCode}
-                  onChangeText={(t) => setInviteCode(t.toUpperCase())}
-                  autoCapitalize="characters"
-                  editable={!busy}
-                />
-              </View>
-            )}
           </View>
 
           <TouchableOpacity
-            style={[styles.btn, { backgroundColor: colors.primary }, busy && styles.btnDisabled]}
+            style={[styles.btn, { backgroundColor: colors.primary }, loading && styles.btnDisabled]}
             onPress={handleSignUp}
-            disabled={busy}
+            disabled={loading}
             activeOpacity={0.8}
           >
-            {busy ? (
+            {loading ? (
               <ActivityIndicator color={colors.primaryForeground} size="small" />
             ) : (
               <Text style={[styles.btnText, { color: colors.primaryForeground, fontFamily: "Inter_600SemiBold" }]}>
@@ -270,6 +317,9 @@ const styles = StyleSheet.create({
   roleRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   roleBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
   roleBtnText: { fontSize: 12 },
+  dividerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  dividerLine: { flex: 1, height: 1 },
+  dividerText: { fontSize: 11 },
   fields: { gap: 10 },
   inputWrap: {
     flexDirection: "row", alignItems: "center", gap: 10,
