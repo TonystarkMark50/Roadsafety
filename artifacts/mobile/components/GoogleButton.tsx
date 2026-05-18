@@ -1,46 +1,56 @@
-import * as Google from "expo-auth-session/providers/google";
+import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useSSO, useAuth } from "@clerk/expo";
 
 WebBrowser.maybeCompleteAuthSession();
 
 interface Props {
-  onSuccess: (accessToken: string) => void;
+  onSuccess: (clerkToken: string) => void;
   onError: (msg: string) => void;
   label?: string;
   disabled?: boolean;
 }
 
-export default function GoogleButton({ onSuccess, onError, label = "Continue with Google", disabled }: Props) {
-  const clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
-  const [busy, setBusy] = useState(false);
-
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    clientId: clientId ?? "",
-    scopes: ["openid", "profile", "email"],
-  });
-
+export function useWarmUpBrowser() {
   useEffect(() => {
-    if (!response) return;
-    if (response.type === "success" && response.authentication?.accessToken) {
-      onSuccess(response.authentication.accessToken);
-    } else if (response.type === "error") {
-      setBusy(false);
-      onError(response.error?.message || "Google sign-in failed. Please try again.");
-    } else if (response.type === "dismiss" || response.type === "cancel") {
-      setBusy(false);
-    }
-  }, [response]);
+    if (Platform.OS !== "android") return;
+    void WebBrowser.warmUpAsync();
+    return () => { void WebBrowser.coolDownAsync(); };
+  }, []);
+}
 
-  function handlePress() {
-    if (!clientId) {
-      onError("Google login is not configured yet. Contact the administrator to set it up.");
-      return;
-    }
+export default function GoogleButton({ onSuccess, onError, label = "Continue with Google", disabled }: Props) {
+  const { startSSOFlow } = useSSO();
+  const { getToken } = useAuth();
+  const [busy, setBusy] = useState(false);
+  useWarmUpBrowser();
+
+  async function handlePress() {
     setBusy(true);
-    promptAsync();
+    try {
+      const { createdSessionId, setActive } = await startSSOFlow({
+        strategy: "oauth_google",
+        redirectUrl: AuthSession.makeRedirectUri(),
+      });
+
+      if (createdSessionId && setActive) {
+        await setActive({ session: createdSessionId });
+        const token = await getToken();
+        if (token) {
+          onSuccess(token);
+        } else {
+          onError("Could not get authentication token. Please try again.");
+        }
+      }
+    } catch (err: any) {
+      const msg = err?.errors?.[0]?.longMessage || err?.message || "Google sign-in failed. Please try again.";
+      onError(msg);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { OAuth2Client } from "google-auth-library";
+import { createClerkClient } from "@clerk/backend";
 import { db, usersTable, sessionsTable, passwordResetsTable } from "@workspace/db";
 import { eq, and, gt, count, isNull } from "drizzle-orm";
 import {
@@ -437,6 +438,109 @@ router.post("/auth/google-mobile", authLimiter, async (req, res): Promise<void> 
   const refreshToken = generateRefreshToken(user.id);
   await createSession(user.id, refreshToken, ip, ua);
   await logAudit("register", user.id, ip, ua, { role: user.role, method: "google-mobile" });
+  await db.update(usersTable).set({ lastLoginAt: new Date(), loginCount: 1 }).where(eq(usersTable.id, user.id));
+
+  setRefreshCookie(res, refreshToken);
+  res.status(201).json({ user: serializeUser(user), token: accessTokenJwt });
+});
+
+let _clerkClient: ReturnType<typeof createClerkClient> | null = null;
+function getClerkClient() {
+  if (!_clerkClient) {
+    _clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY! });
+  }
+  return _clerkClient;
+}
+
+router.post("/auth/google-clerk", authLimiter, async (req, res): Promise<void> => {
+  const { clerkToken, role = "citizen", inviteCode } = req.body;
+  if (!clerkToken) {
+    res.status(400).json({ error: "Clerk token is required." });
+    return;
+  }
+
+  const clerk = getClerkClient();
+
+  let clerkPayload: any;
+  try {
+    clerkPayload = await clerk.verifyToken(clerkToken);
+  } catch {
+    res.status(401).json({ error: "Invalid session token. Please try signing in again." });
+    return;
+  }
+
+  let clerkUser: any;
+  try {
+    clerkUser = await clerk.users.getUser(clerkPayload.sub);
+  } catch {
+    res.status(400).json({ error: "Could not retrieve your Google account details." });
+    return;
+  }
+
+  const email = clerkUser.emailAddresses?.[0]?.emailAddress?.toLowerCase()?.trim();
+  if (!email) {
+    res.status(400).json({ error: "No email address found in your Google account." });
+    return;
+  }
+
+  const firstName = clerkUser.firstName || "";
+  const lastName = clerkUser.lastName || "";
+  const name = `${firstName} ${lastName}`.trim() || email.split("@")[0];
+  const picture = clerkUser.imageUrl || null;
+  const ip = req.ip || req.socket.remoteAddress;
+  const ua = req.headers["user-agent"];
+
+  const [existing] = await db.select().from(usersTable).where(eq(usersTable.email, email));
+
+  if (existing) {
+    if (!existing.isApproved) {
+      res.status(403).json({ error: "Your account is pending admin approval." });
+      return;
+    }
+    const accessTokenJwt = generateAccessToken(existing.id, existing.role);
+    const refreshToken = generateRefreshToken(existing.id);
+    await createSession(existing.id, refreshToken, ip, ua);
+    await logAudit("login", existing.id, ip, ua, { method: "google-clerk" });
+    await db.update(usersTable)
+      .set({ lastLoginAt: new Date(), loginCount: (existing.loginCount ?? 0) + 1, profileImageUrl: picture ?? existing.profileImageUrl })
+      .where(eq(usersTable.id, existing.id));
+    setRefreshCookie(res, refreshToken);
+    res.json({ user: serializeUser(existing), token: accessTokenJwt });
+    return;
+  }
+
+  const validRoles = ["citizen", "authority", "emergency"];
+  const requestedRole = validRoles.includes(role) ? role : "citizen";
+
+  if (requestedRole === "authority") {
+    const provided = (inviteCode ?? "").trim().toUpperCase();
+    if (provided !== AUTHORITY_INVITE_CODE.toUpperCase()) {
+      const [{ value: authCount }] = await db
+        .select({ value: count() })
+        .from(usersTable)
+        .where(eq(usersTable.role, "authority"));
+      if (Number(authCount) >= MAX_FREE_AUTHORITY_SLOTS) {
+        res.status(400).json({ error: "Authority slots are full. An admin invite code is required.", requiresInviteCode: true });
+        return;
+      }
+    }
+  }
+
+  const [user] = await db.insert(usersTable).values({
+    name,
+    email,
+    passwordHash: null,
+    phone: null,
+    role: requestedRole,
+    isVerified: true,
+    isApproved: true,
+    profileImageUrl: picture,
+  }).returning();
+
+  const accessTokenJwt = generateAccessToken(user.id, user.role);
+  const refreshToken = generateRefreshToken(user.id);
+  await createSession(user.id, refreshToken, ip, ua);
+  await logAudit("register", user.id, ip, ua, { role: user.role, method: "google-clerk" });
   await db.update(usersTable).set({ lastLoginAt: new Date(), loginCount: 1 }).where(eq(usersTable.id, user.id));
 
   setRefreshCookie(res, refreshToken);

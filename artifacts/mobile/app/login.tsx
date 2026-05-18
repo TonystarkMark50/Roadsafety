@@ -63,14 +63,14 @@ export default function LoginScreen() {
     }
   }
 
-  async function handleGoogleSuccess(accessToken: string) {
+  async function handleGoogleSuccess(clerkToken: string) {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_URL}/api/auth/google-mobile`, {
+      const res = await fetch(`${BASE_URL}/api/auth/google-clerk`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessToken }),
+        body: JSON.stringify({ clerkToken }),
       });
       const data = await res.json();
       if (!res.ok) {

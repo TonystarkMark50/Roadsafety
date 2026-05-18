@@ -86,15 +86,15 @@ export default function RegisterScreen() {
     }
   }
 
-  async function handleGoogleSuccess(accessToken: string) {
+  async function handleGoogleSuccess(clerkToken: string) {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_URL}/api/auth/google-mobile`, {
+      const res = await fetch(`${BASE_URL}/api/auth/google-clerk`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          accessToken,
+          clerkToken,
           role,
           inviteCode: inviteCode.trim() || undefined,
         }),

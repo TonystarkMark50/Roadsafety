@@ -1,8 +1,10 @@
-import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
+import { Switch, Route, Router as WouterRouter, Redirect, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { ClerkProvider } from "@clerk/react";
+import { publishableKeyFromHost } from "@clerk/react/internal";
 import Layout from "@/components/Layout";
 import Landing from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
@@ -20,6 +22,8 @@ import Login from "@/pages/login";
 import Register from "@/pages/register";
 import ForgotPassword from "@/pages/forgot-password";
 import ResetPassword from "@/pages/reset-password";
+import SSOCallback from "@/pages/sso-callback";
+import SSOExchange from "@/pages/sso-exchange";
 import ChatBot from "@/components/ChatBot";
 
 const queryClient = new QueryClient({
@@ -32,6 +36,19 @@ const queryClient = new QueryClient({
 });
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+
+function stripBase(path: string): string {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || "/"
+    : path;
+}
 
 function LoadingSpinner() {
   return (
@@ -83,6 +100,8 @@ function AppRoutes() {
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/sign-in" component={() => <Redirect to="/login" />} />
       <Route path="/sign-up" component={() => <Redirect to="/register" />} />
+      <Route path="/sso-callback" component={SSOCallback} />
+      <Route path="/sso-exchange" component={SSOExchange} />
       <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} />} />
       <Route path="/reports/new" component={() => <ProtectedRoute component={NewReport} />} />
       <Route path="/reports/:id" component={() => <ProtectedRoute component={ReportDetail} />} />
@@ -99,18 +118,36 @@ function AppRoutes() {
   );
 }
 
+function ClerkProviderWithRouter({ children }: { children: React.ReactNode }) {
+  const [, setLocation] = useLocation();
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey!}
+      proxyUrl={clerkProxyUrl}
+      signInUrl={`${basePath}/login`}
+      signUpUrl={`${basePath}/register`}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      {children}
+    </ClerkProvider>
+  );
+}
+
 export default function App() {
   return (
     <WouterRouter base={basePath}>
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <AuthProvider>
-            <AppRoutes />
-            <ChatBot />
-          </AuthProvider>
-          <Toaster />
-        </TooltipProvider>
-      </QueryClientProvider>
+      <ClerkProviderWithRouter>
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <AuthProvider>
+              <AppRoutes />
+              <ChatBot />
+            </AuthProvider>
+            <Toaster />
+          </TooltipProvider>
+        </QueryClientProvider>
+      </ClerkProviderWithRouter>
     </WouterRouter>
   );
 }
