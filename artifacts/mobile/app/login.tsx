@@ -191,6 +191,12 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
+          <TouchableOpacity style={styles.forgotBtn} onPress={() => router.push("/forgot-password")} activeOpacity={0.7}>
+            <Text style={[styles.forgotText, { color: colors.primary, fontFamily: "Inter_400Regular" }]}>
+              Forgot password?
+            </Text>
+          </TouchableOpacity>
+
           <View style={styles.row}>
             <Text style={[styles.rowText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
               Don't have an account?{" "}
@@ -242,4 +248,6 @@ const styles = StyleSheet.create({
   rowText: { fontSize: 13 },
   link: { fontSize: 13 },
   legal: { fontSize: 12, textAlign: "center", lineHeight: 18 },
+  forgotBtn: { alignSelf: "flex-end" },
+  forgotText: { fontSize: 13 },
 });

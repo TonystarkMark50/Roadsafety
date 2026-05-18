@@ -239,7 +239,15 @@ export default function Login() {
             </button>
           </form>
 
-          <div style={{ marginTop: 24, textAlign: "center", fontSize: 13, color: "#475569" }}>
+          <div style={{ marginTop: 16, textAlign: "right" }}>
+            <Link href="/forgot-password">
+              <span style={{ fontSize: 13, color: "#3b82f6", cursor: "pointer" }}>
+                Forgot password?
+              </span>
+            </Link>
+          </div>
+
+          <div style={{ marginTop: 8, textAlign: "center", fontSize: 13, color: "#475569" }}>
             No account?{" "}
             <Link href="/register">
               <span style={{ color: "#3b82f6", fontWeight: 600, cursor: "pointer" }} data-testid="link-register">

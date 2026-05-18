@@ -1,8 +1,9 @@
+import { randomBytes } from "crypto";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { OAuth2Client } from "google-auth-library";
-import { db, usersTable, sessionsTable } from "@workspace/db";
-import { eq, and, gt, count } from "drizzle-orm";
+import { db, usersTable, sessionsTable, passwordResetsTable } from "@workspace/db";
+import { eq, and, gt, count, isNull } from "drizzle-orm";
 import {
   hashPassword,
   verifyPassword,
@@ -444,6 +445,77 @@ router.post("/auth/google-mobile", authLimiter, async (req, res): Promise<void> 
 
 router.post("/auth/sync", async (req, res): Promise<void> => {
   res.status(410).json({ error: "This endpoint is no longer used. Please use /api/auth/login." });
+});
+
+router.post("/auth/forgot-password", authLimiter, async (req, res): Promise<void> => {
+  const { email } = req.body;
+  if (!email?.trim()) {
+    res.status(400).json({ error: "Email is required." });
+    return;
+  }
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.email, email.trim().toLowerCase()));
+
+  if (!user) {
+    res.json({ message: "If that email exists, a reset link has been sent." });
+    return;
+  }
+
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+  await db.delete(passwordResetsTable).where(eq(passwordResetsTable.userId, user.id));
+  await db.insert(passwordResetsTable).values({ userId: user.id, token, expiresAt });
+
+  const origin = (req.headers.origin as string) || process.env.APP_URL || "http://localhost";
+  const resetUrl = `${origin}/reset-password?token=${token}`;
+
+  req.log.info({ userId: user.id }, "Password reset requested");
+
+  const isDev = process.env.NODE_ENV !== "production";
+  res.json({
+    message: "If that email exists, a reset link has been sent.",
+    ...(isDev && { devResetUrl: resetUrl }),
+  });
+});
+
+router.post("/auth/reset-password", authLimiter, async (req, res): Promise<void> => {
+  const { token, password } = req.body;
+  if (!token || !password) {
+    res.status(400).json({ error: "Token and password are required." });
+    return;
+  }
+  if (typeof password !== "string" || password.length < 6) {
+    res.status(400).json({ error: "Password must be at least 6 characters." });
+    return;
+  }
+
+  const now = new Date();
+  const [reset] = await db
+    .select()
+    .from(passwordResetsTable)
+    .where(
+      and(
+        eq(passwordResetsTable.token, token),
+        gt(passwordResetsTable.expiresAt, now),
+        isNull(passwordResetsTable.usedAt),
+      ),
+    );
+
+  if (!reset) {
+    res.status(400).json({ error: "Reset link is invalid or has expired. Please request a new one." });
+    return;
+  }
+
+  const hash = await hashPassword(password);
+  await db.update(usersTable).set({ passwordHash: hash }).where(eq(usersTable.id, reset.userId));
+  await db.update(passwordResetsTable).set({ usedAt: now }).where(eq(passwordResetsTable.id, reset.id));
+
+  req.log.info({ userId: reset.userId }, "Password reset completed");
+  res.json({ message: "Password has been reset. You can now sign in." });
 });
 
 export default router;

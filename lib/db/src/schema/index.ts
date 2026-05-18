@@ -11,3 +11,4 @@ export * from "./messages";
 export * from "./report_timeline";
 export * from "./sessions";
 export * from "./audit_logs";
+export * from "./password_resets";

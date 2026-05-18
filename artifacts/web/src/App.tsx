@@ -18,6 +18,8 @@ import Admin from "@/pages/admin";
 import Settings from "@/pages/settings";
 import Login from "@/pages/login";
 import Register from "@/pages/register";
+import ForgotPassword from "@/pages/forgot-password";
+import ResetPassword from "@/pages/reset-password";
 import ChatBot from "@/components/ChatBot";
 
 const queryClient = new QueryClient({
@@ -77,6 +79,8 @@ function AppRoutes() {
       <Route path="/" component={HomeRedirect} />
       <Route path="/login" component={() => <AuthRoute component={Login} />} />
       <Route path="/register" component={() => <AuthRoute component={Register} />} />
+      <Route path="/forgot-password" component={ForgotPassword} />
+      <Route path="/reset-password" component={ResetPassword} />
       <Route path="/sign-in" component={() => <Redirect to="/login" />} />
       <Route path="/sign-up" component={() => <Redirect to="/register" />} />
       <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} />} />

@@ -34,16 +34,20 @@ export default function GoogleButton({ onSuccess, onError, label = "Continue wit
     }
   }, [response]);
 
-  if (!clientId) return null;
+  function handlePress() {
+    if (!clientId) {
+      onError("Google login is not configured yet. Contact the administrator to set it up.");
+      return;
+    }
+    setBusy(true);
+    promptAsync();
+  }
 
   return (
     <TouchableOpacity
-      style={[styles.button, (disabled || busy || !request) && styles.disabled]}
-      onPress={() => {
-        setBusy(true);
-        promptAsync();
-      }}
-      disabled={!request || disabled || busy}
+      style={[styles.button, (disabled || busy) && styles.disabled]}
+      onPress={handlePress}
+      disabled={disabled || busy}
       activeOpacity={0.85}
     >
       {busy ? (
