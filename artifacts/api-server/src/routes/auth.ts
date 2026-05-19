@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { OAuth2Client } from "google-auth-library";
-import { createClerkClient } from "@clerk/backend";
+import { createClerkClient, verifyToken as clerkVerifyToken } from "@clerk/backend";
 import { db, usersTable, sessionsTable, passwordResetsTable } from "@workspace/db";
 import { eq, and, gt, count, isNull } from "drizzle-orm";
 import {
@@ -463,7 +463,9 @@ router.post("/auth/google-clerk", authLimiter, async (req, res): Promise<void> =
 
   let clerkPayload: any;
   try {
-    clerkPayload = await clerk.verifyToken(clerkToken);
+    clerkPayload = await clerkVerifyToken(clerkToken, {
+      secretKey: process.env.CLERK_SECRET_KEY!,
+    });
   } catch {
     res.status(401).json({ error: "Invalid session token. Please try signing in again." });
     return;

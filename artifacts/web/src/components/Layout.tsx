@@ -7,7 +7,7 @@ import {
   Home, ChevronRight
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useListNotifications } from "@workspace/api-client-react";
+import { useListNotifications, getListNotificationsQueryKey } from "@workspace/api-client-react";
 
 /* ─── Nav Items ───────────────────────────────────────────────────── */
 
@@ -79,6 +79,7 @@ function DrawerMenu({
       const t = setTimeout(() => setMounted(false), 380);
       return () => clearTimeout(t);
     }
+    return undefined;
   }, [open]);
 
   // Close on outside click
@@ -453,7 +454,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const { user, clearAuth } = useAuth();
   const [location] = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { data: notifications } = useListNotifications({ query: { enabled: !!user } });
+  const { data: notifications } = useListNotifications({ query: { queryKey: getListNotificationsQueryKey(), enabled: !!user } });
   const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
 
   // Lock scroll when drawer open

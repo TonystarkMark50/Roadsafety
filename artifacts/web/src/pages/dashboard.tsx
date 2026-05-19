@@ -43,7 +43,7 @@ export default function Dashboard() {
   const { data: activity } = useGetRecentActivity({
     query: { queryKey: getGetRecentActivityQueryKey() },
   });
-  const { data: reports } = useListReports({ params: { limit: 5 } });
+  const { data: reports } = useListReports({ limit: 5 });
   const { data: notifications } = useListNotifications();
   const markRead = useMarkNotificationRead();
 

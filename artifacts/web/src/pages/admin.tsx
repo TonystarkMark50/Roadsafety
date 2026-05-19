@@ -20,7 +20,7 @@ export default function Admin() {
   const { data: categories } = useGetCategoryBreakdown({ query: { queryKey: getGetCategoryBreakdownQueryKey() } });
   const { data: trends } = useGetResolutionTrends({ query: { queryKey: getGetResolutionTrendsQueryKey() } });
   const { data: activity } = useGetRecentActivity({ query: { queryKey: getGetRecentActivityQueryKey() } });
-  const { data: reports } = useListReports({ params: { status: "submitted", limit: 10 }, options: { queryKey: getListReportsQueryKey({ status: "submitted" }) } });
+  const { data: reports } = useListReports({ status: "submitted", limit: 10 }, { query: { queryKey: getListReportsQueryKey({ status: "submitted" }) } });
   const updateReport = useUpdateReport();
 
   function handleStatusChange(id: number, status: string) {

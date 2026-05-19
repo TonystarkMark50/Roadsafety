@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  useListReports, useUpvoteReport, getListReportsQueryKey
+  useListReports, useUpvoteReport, getListReportsQueryKey, type ListReportsStatus
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -23,13 +23,13 @@ export default function Reports() {
   const upvote = useUpvoteReport();
 
   const params = {
-    status: status !== "all" ? status : undefined,
+    status: status !== "all" ? status as ListReportsStatus : undefined,
     category: category !== "all" ? category : undefined,
     page,
     limit: 15,
   };
 
-  const { data, isLoading } = useListReports({ params, options: { queryKey: getListReportsQueryKey(params) } });
+  const { data, isLoading } = useListReports(params, { query: { queryKey: getListReportsQueryKey(params) } });
 
   function handleUpvote(e: React.MouseEvent, id: number) {
     e.preventDefault();

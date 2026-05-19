@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSignIn } from "@clerk/react";
+import { useSignIn } from "@clerk/react/legacy";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 

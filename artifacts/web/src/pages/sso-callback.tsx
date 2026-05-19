@@ -6,10 +6,10 @@ export default function SSOCallback() {
   return (
     <>
       <AuthenticateWithRedirectCallback
-        afterSignInUrl={`${basePath}/sso-exchange`}
-        afterSignUpUrl={`${basePath}/sso-exchange`}
-        signInUrl={`${basePath}/login`}
-        signUpUrl={`${basePath}/register`}
+        signInForceRedirectUrl={`${basePath}/sso-exchange`}
+        signUpForceRedirectUrl={`${basePath}/sso-exchange`}
+        signInFallbackRedirectUrl={`${basePath}/login`}
+        signUpFallbackRedirectUrl={`${basePath}/register`}
       />
       <div
         style={{
