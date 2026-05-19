@@ -25,9 +25,8 @@ export default function Emergency() {
   const triggerSOS = useTriggerSOS();
 
   const params = { type: type !== "all" ? type as any : undefined, lat: 28.6315, lng: 77.2167 };
-  const { data: services, isLoading } = useListEmergencyServices({
-    params,
-    options: { queryKey: getListEmergencyServicesQueryKey(params) },
+  const { data: services, isLoading } = useListEmergencyServices(params, {
+    query: { queryKey: getListEmergencyServicesQueryKey(params) },
   });
 
   function handleSOS() {
